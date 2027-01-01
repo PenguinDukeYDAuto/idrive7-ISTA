@@ -8,7 +8,7 @@
       "description": "仿原厂诊断软件的完整应用：控制单元总览、测量值、故障存储器、服务功能和工程数据"
     }
   },
-  "version": "0.1.3",
+  "version": "0.1.4",
   "vendor": "custom",
   "loggingId": "OAA6",
   "iconGlyph": "wrench",

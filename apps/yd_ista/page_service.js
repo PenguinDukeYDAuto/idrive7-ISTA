@@ -6,20 +6,22 @@ const fonts = require('./kit/fonts');
 const { Page } = require('./page');
 const { tr } = require('./strings');
 const S = require('./strings');
-const { grouped } = require('./svc_cbs');
+const { grouped, RESET, MOST } = require('./svc_cbs');
 const { writesOff } = require('./page_settings');
 const { FlapView, DriveView } = require('./page_switch');
 const { AmbientView, HeadView } = require('./page_lights');
 
-/** calibrations: none has a proven command, each says so and what a workshop does; to: the tab with what can be read */
-const CAL = [['battery', 'DME', 'batt'], ['epb', 'DSC'], ['steer', 'EPS'], ['egs', 'EGS'], ['oil', 'DME', 'cbs'], ['pads', 'DSC', 'cbs'], ['throttle', 'DME'], ['mix', 'DME'], ['dpf', 'DME'], ['bleed', 'DSC']]
+/** calibrations: none is offered yet, each says why and what a workshop does; to: the tab with what can be read */
+const CAL = [['battery', 'DME', 'batt'], ['epb', 'DSC'], ['steer', 'EPS'], ['egs', 'EGS'], ['throttle', 'DME'], ['mix', 'DME'], ['dpf', 'DME'], ['bleed', 'DSC']]
     .map((c) => ({ id: c[0], unit: c[1], to: c[2] || null }));
 /** battery values: id, unit, decimals */
-const VALUES = [['soc', '%', 0], ['volt', 'V', 2], ['amp', 'A', 1], ['temp', '°C', 0], ['soh', '%', 0], ['cap', 'Ah', 0], ['capNew', 'Ah', 0], ['alt', 'A', 1], ['hist'], ['bands'], ['rest']].map((v) => ({ id: v[0], u: v[1] || '', d: v[2] }));
+const VALUES = [['soc', '%', 0], ['volt', 'V', 2], ['amp', 'A', 1], ['temp', '°C', 0], ['soh', '%', 0], ['cap', 'Ah', 0], ['capNew', 'Ah', 0], ['alt', 'A', 1], ['hist'], ['bands'], ['rest', 'mA', 0], ['changed', 'km', 0]].map((v) => ({ id: v[0], u: v[1] || '', d: v[2] }));
 const BANDS = ['0 - 40 %', '40 - 60 %', '60 - 70 %', '70 - 80 %', '80 - 90 %', '90 - 100 %'];
 const SPAN_MS = 120000;
-const STATE = { ok: 'svc.a.ok', wait: 'svc.a.wait', closed: 'svc.a.closed', absent: 'svc.a.absent', refused: 'svc.a.refused', silent: 'svc.a.silent', link: 'state.offline', held: 'state.parked', unasked: 'svc.unasked', manual: 'svc.a.closed' };
-const COLOUR = { ok: C.greenText, closed: C.amberText, refused: C.red, silent: C.amberText, link: C.amberText, unasked: C.amberText, manual: C.amberText };
+/** parts of a kind of their own: their texts go by the kind */
+const OWN = { mil: 1, mirHeat: 1, mirDim: 1 };
+const STATE = { ok: 'svc.a.ok', wait: 'svc.a.wait', closed: 'svc.a.closed', type: 'svc.a.closed', absent: 'svc.a.absent', refused: 'svc.a.refused', silent: 'svc.a.silent', link: 'state.offline', held: 'state.parked', unasked: 'svc.unasked', manual: 'svc.a.closed' };
+const COLOUR = { ok: C.greenText, closed: C.amberText, type: C.amberText, refused: C.red, silent: C.amberText, link: C.amberText, unasked: C.amberText, manual: C.amberText };
 
 /** the car's own wording, when the fonts have all of it */
 function drawable(s) {
@@ -101,7 +103,7 @@ class ServicePage extends Page {
     }
     async _reset(it) {
         const app = this.app, cbs = app.svc.cbs, close = [{ label: tr('close') }], head = tr('svc.r.head', this._name(it));
-        const d = this._box(tr('svc.r.title'), { heading: head, lines: [tr('svc.r.ask')], buttons: [{ label: tr('cancel') }] });
+        const d = this._box(tr('svc.r.title'), { heading: head, lines: [tr('svc.r.ask', cbs.name(RESET[it.id].addr))], buttons: [{ label: tr('cancel') }] });
         const p = await cbs.prepare(it.id);
         if (!this._open(d)) return;
         if (!p.before) { this._step(d, { heading: tr('svc.r.failed'), lines: [p.why], buttons: close }); return; }
@@ -114,9 +116,9 @@ class ServicePage extends Page {
             this._step(d, { heading: this._name(it), lines: [said].concat(lines), buttons: close });
         };
         this._step(d, {
-            heading: head, checks: () => cbs.checks(), warn: tr('svc.r.warn'),
-            lines: [tr('svc.r.before', pct(p.before.avail), p.before.count), tr('svc.r.after', (p.before.count + 1) & 31)],
-            buttons: [{ label: tr('cancel') }, { label: tr('svc.r.go'), primary: true, off: () => !cbs.may(), run: () => this._safely(d, go()) }],
+            heading: head, checks: () => cbs.checks(it.id), warn: tr(it.id === 0x02 || it.id === 0x06 ? 'svc.r.warnPads' : 'svc.r.warn'),
+            lines: [tr('svc.r.before', pct(p.before.avail), p.before.count), p.before.count >= MOST ? tr('svc.r.afterMax') : tr(p.before.avail == null ? 'svc.r.afterCount' : 'svc.r.after', p.before.count + 1)],
+            buttons: [{ label: tr('cancel') }, { label: tr('svc.r.go'), primary: true, off: () => !cbs.may(it.id), run: () => this._safely(d, go()) }],
         });
     }
     _cbs(cv, hit, l) {
@@ -162,10 +164,10 @@ class ServicePage extends Page {
         }
         if (r.can) {
             U.text(cv, tr('svc.d.' + it.id), x, D.y + 168, 26, C.dim);
-            U.steps(cv, x, D.y + 183, w, [1, 2, 3, 4].map((n) => tr('svc.s.' + n)), 40);
+            U.steps(cv, x, D.y + 183, w, [1, it.id === 0x02 || it.id === 0x06 ? '2pads' : 2, 3, 4].map((n) => tr('svc.s.' + n)), 40);
         } else U.para(cv, r.why, x, D.y + 176, 26, C.amberText, w, 38, 4);
         U.button(cv, x, D.y + D.h - 90, w, 50, tr('svc.k.reset'), { primary: r.can, off: !r.can });
-        U.text(cv, tr('svc.k.proof'), x, D.y + D.h - 13, 22, C.dim);
+        U.text(cv, tr(RESET[it.id].addr === 0x60 ? 'svc.k.proof' : 'svc.k.proofDoc'), x, D.y + D.h - 13, 22, C.dim);
         // also while it is greyed: the press asks the cluster anew and says why not
         hit(x, D.y + D.h - 90, w, 50, () => this.press('cbs', l.sel));
     }
@@ -174,6 +176,7 @@ class ServicePage extends Page {
     _about(it, st) {
         const flap = it.kind === 'flap', why = it.kind === 'closed' ? tr('svc.x.closed') : this.app.svc.act.why(it.kind, st);
         if (why) return why;
+        if (OWN[it.kind]) return tr('svc.x.' + it.id);
         return flap ? tr('svc.x.' + it.id) + (this.app.units.get(0x13) ? (S.lang === 'zh' ? '' : ' ') + tr('svc.x.v8') : '') : tr('svc.x.lamp');
     }
     /** can it be tried now */
@@ -184,24 +187,27 @@ class ServicePage extends Page {
         if (!this._startable(it)) { this._info(title, name, this._about(it, act.state(it))); return; }
         if (!app.allowed()) { writesOff(app, title); return; }
         const d = this._box(title, {
-            heading: name, checks: () => act.checks(it), lines: [tr(it.kind === 'flap' ? 'svc.x.' + it.id : 'svc.x.lamp')], warn: tr(it.kind === 'flap' ? 'svc.a.warnFlap' : 'svc.a.warnLamp'),
+            heading: name, checks: () => act.checks(it), lines: [tr(it.kind === 'lamp' ? 'svc.x.lamp' : 'svc.x.' + it.id)], warn: tr(it.kind === 'flap' ? 'svc.a.warnFlap' : it.kind === 'mirHeat' ? 'svc.a.warnHeat' : OWN[it.kind] ? 'svc.a.warnNew' : 'svc.a.warnLamp'),
             buttons: [{ label: tr('cancel') }, { label: tr('svc.a.start'), primary: true, off: () => !act.may(it), run: () => this._safely(d, this._run(d, it, name)) }],
             onClose: () => act.stop('user'),
         });
     }
     async _run(d, it, name) {
         const app = this.app, act = app.svc.act, going = act.start(it), run = act.run;
-        this._step(d, { heading: name, lines: () => this._progress(run), buttons: [{ label: tr('svc.a.stop'), danger: true, off: () => run.phase === 'end' || !!run.stopped, run: () => { act.stop('user'); return false; } }] });
+        this._step(d, { heading: name, lines: () => this._progress(run), buttons: [{ label: tr(it.kind === 'mirDim' ? 'svc.a.noWait' : 'svc.a.stop'), danger: it.kind !== 'mirDim', off: () => run.phase === 'end' || !!run.stopped, run: () => { act.stop('user'); return false; } }] });
         await going;
         const word = tr(run.ok ? 'svc.a.done' : run.unsure ? 'svc.a.unsure' : 'svc.a.failed');
         if (this._open(d)) this._step(d, { heading: name, lines: [{ t: word, color: run.ok ? C.greenText : run.unsure ? C.amberText : C.red }, run.text], buttons: [{ label: tr('close') }] });
-        else app.shell.toast(name + ' · ' + word, !run.ok);
+        else app.shell.toast(name + ' · ' + (run.open ? tr('svc.a.milOpen').trim() : word), !run.ok || !!run.open);
     }
     _progress(run) {
         if (run.stopped || run.phase === 'end' || run.phase === 'done') return [tr('svc.a.ending')];
         if (run.phase === 'start') return [tr('svc.a.starting')];
+        const kind = run.item.kind, left = { t: tr('svc.a.left', Math.ceil(run.left() / 1000)), color: C.tealDark };
+        if (kind === 'mil') return [left, run.on == null ? tr('svc.a.milRead') : tr('svc.a.milNow', tr(run.on ? 'u.on' : 'u.off'))];
+        if (OWN[kind]) return [left, run.on == null ? tr('svc.a.partRead') : tr(run.on ? 'svc.a.partOn' : 'svc.a.partOff', run.pct == null ? '—' : run.pct)];
         const n = run.pct, word = n == null ? tr('svc.a.noread') : n + ' %' + (n <= 20 ? ' (' + tr('svc.a.open') + ')' : n >= 80 ? ' (' + tr('svc.a.shut') + ')' : '');
-        return [{ t: tr('svc.a.left', Math.ceil(run.left() / 1000)), color: C.tealDark }, run.item.kind === 'flap' ? tr('svc.a.cmd', word) : tr('svc.a.flashed', run.flashes)];
+        return [left, kind === 'flap' ? tr('svc.a.cmd', word) : tr('svc.a.flashed', run.flashes)];
     }
     _act(cv, hit, l) {
         const act = this.app.svc.act, items = act.items, going = (it) => act.active && act.run.item === it;
@@ -210,12 +216,12 @@ class ServicePage extends Page {
             return k === 0 ? tr('svc.p.' + it.id) : k === 1 ? this._unit(it.unit) : { t: tr(going(it) ? 'svc.a.run' : STATE[s]), color: COLOUR[s] || C.dim };
         }, { hit, onRow: (i) => this.tap('act', i), off: (i) => act.state(items[i]).key === 'absent' });
         const it = items[l.sel], st = act.state(it), D = U.detail(cv, tr('svc.p.' + it.id)), x = D.x + 27, w = D.w - 54, can = this._startable(it);
-        U.square(cv, x, D.y + 72, going(it) || st.key === 'ok' ? 'ok' : st.key === 'refused' ? 'bad' : ['closed', 'silent', 'manual', 'unasked'].indexOf(st.key) >= 0 ? 'warn' : 'wait', 26);
+        U.square(cv, x, D.y + 72, going(it) || st.key === 'ok' ? 'ok' : st.key === 'refused' ? 'bad' : ['closed', 'type', 'silent', 'manual', 'unasked'].indexOf(st.key) >= 0 ? 'warn' : 'wait', 26);
         U.text(cv, tr(going(it) ? 'svc.a.run' : STATE[st.key]), x + 40, D.y + 96, 32, going(it) ? C.greenText : COLOUR[st.key] || C.dim);
         U.para(cv, this._about(it, st), x, D.y + 142, 25, C.dim, w, 35, can ? 3 : 6);
         if (!can) return;
-        const lamp = it.kind === 'lamp';
-        U.steps(cv, x, D.y + 226, w, ['svc.as.1' + (lamp ? 'lamp' : ''), 'svc.as.2flap', lamp ? 'svc.as.3lamp' : 'svc.as.3flap', 'svc.as.4'].map((k) => tr(k)), 35);
+        const off = it.need.indexOf('engine') >= 0;
+        U.steps(cv, x, D.y + 226, w, ['svc.as.1' + (off ? 'lamp' : ''), 'svc.as.2flap', 'svc.as.3' + it.kind, it.kind === 'mirDim' ? 'svc.as.4dim' : 'svc.as.4'].map((k) => tr(k)), 35);
         U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.a.start'), { primary: true, off: act.active });
         hit(x, D.y + D.h - 62, w, 52, () => this.press('act', l.sel));
     }
@@ -232,16 +238,16 @@ class ServicePage extends Page {
             return U.para(cv, tr('svc.m.' + c.id + '.' + q[1]), x, y + 36, 25, C.text, w, 35, 3) + 14;
         }, D.y + 146);
         if (!c.to) { U.text(cv, tr('svc.m.none'), x, D.y + D.h - 24, 24, C.dim); return; }
-        U.button(cv, x, D.y + D.h - 62, w, 52, tr(c.to === 'batt' ? 'svc.m.toBatt' : 'svc.m.toCbs'), { primary: true });
+        U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.m.toBatt'), { primary: true });
         hit(x, D.y + D.h - 62, w, 52, () => this.press('cal', l.sel));
     }
 
     /* ---------- 12 V battery ---------- */
     _from(s) { return s.split(' ').map((w, i) => (i ? w : this._unit(w))).join(' '); }
     /** the word standing in for a value that is not there */
-    _lack(id, v) { return id === 'rest' ? tr('svc.off') : tr(v.state === 'wait' ? 'svc.reading' : v.state === 'unasked' ? 'svc.unasked' : v.state === 'silent' || v.state === 'transport' ? 'svc.a.silent' : v.state === 'type' ? 'svc.off' : 'svc.nodata'); }
+    _lack(id, v) { return tr(v.state === 'wait' ? 'svc.reading' : v.state === 'unasked' ? 'svc.unasked' : v.state === 'silent' || v.state === 'transport' ? 'svc.a.silent' : v.state === 'type' ? 'svc.off' : 'svc.nodata'); }
     _batt(cv, hit, l) {
-        const batt = this.app.svc.batt, vals = VALUES.map((v) => (v.id === 'rest' ? { state: 'off' } : batt.get(v.id))), show = (v, x) => (Array.isArray(x.n) ? tr('svc.b.look') : x.n.toFixed(v.d));
+        const batt = this.app.svc.batt, vals = VALUES.map((v) => batt.get(v.id)), show = (v, x) => (Array.isArray(x.n) ? tr('svc.b.look') : x.n.toFixed(v.d));
         U.table(cv, [{ label: tr('svc.b.item'), x: 45, w: 420 }, { label: tr('svc.b.value'), x: 700, align: 'right' }, { label: tr('svc.b.unit'), x: 722, size: 26, color: C.dim }, { label: tr('svc.b.source'), x: 885, size: 24, color: C.dim, w: 300 }], l, (i, k) => {
             const v = VALUES[i], x = vals[i], ok = x.state === 'ok', many = ok && Array.isArray(x.n);
             if (k === 0) return tr('svc.b.' + v.id);
@@ -266,8 +272,7 @@ class ServicePage extends Page {
             const h = 170, t = U.trend(cv, left, at - 14, w - 84, h, line, SPAN_MS);
             if (t) { U.text(cv, t.hi.toFixed(v.d), left + w - 74, at + 6, 22, C.dim); U.text(cv, t.lo.toFixed(v.d), left + w - 74, at + h - 16, 22, C.dim); }
             U.text(cv, tr('svc.bd.' + v.id), left, y + D.h - 20, 23, C.dim);
-        } else if (v.id === 'rest') U.para(cv, tr('svc.bd.rest'), left, at, 26, C.text, w, 38, 5);
-        else if (x.state !== 'ok') U.para(cv, batt.why(x), left, at, 26, C.dim, w, 38, 4);
+        } else if (x.state !== 'ok') U.para(cv, batt.why(x), left, at, 26, C.dim, w, 38, 4);
         else {
             U.para(cv, tr('svc.bd.' + v.id), left, at, 26, C.dim, w, 38, 4);
             if (judge) U.text(cv, tr('svc.b.limits'), left, y + D.h - 54, 23, C.dim);

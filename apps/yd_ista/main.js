@@ -100,7 +100,7 @@ const impl = {
             let signals = ctx.signals, car = null;
             if (demo) { car = new DemoCar(PARTS.demo); signals = car.signals(); }
             // the car's own transport and sleep guard are set up once, however often the demo car is switched on and off
-            const mine = link = new Link({ signals, log, demo, panic: () => panicOn || closing, diag: demo ? null : real });
+            const mine = link = new Link({ signals, log, demo, panic: () => panicOn || closing, closing: () => closing, diag: demo ? null : real });
             if (!demo && !real) { real = mine.diag; real.on('available', (a) => { if (a && link && link.diag === real && !app.units.tried && mayScan()) { misses = 0; app.rescan(true); } }); }
             app.units.forget(); lit = 0;
             app.values.watch([]);

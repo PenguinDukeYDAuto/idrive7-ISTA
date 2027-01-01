@@ -1,23 +1,34 @@
 'use strict';
 /**
- * Condition Based Service: what is due, and the reset of the two items the instrument cluster keeps.
+ * Condition Based Service: what is due, and the reset of an item in the unit that keeps it: brake fluid and vehicle check in
+ * the instrument cluster, engine oil in the engine unit, brake pads in the brake unit.
  *
  * Two sources. The car's own service list (cbsDataServiceList, over SOME/IP, held only while the page shows): distance and
  * date as finished texts; they win. The records of the control units (22 1001, 12 bytes an item): availability, count and
  * intervals. Of a record only the id, the availability and the count were checked on a car (G20); the other fields are
  * marked * on the page.
  *
- * Reset, to the cluster only, the bytes a workshop tool sent to a G20:
+ * Reset, in the unit that keeps the item, the bytes a workshop tool sent to a G20's cluster:
  *   22 1002 (reason 0 = may be reset) -> 22 1001 (before) -> 2E 1001 .. -> 22 1001 (after: 100 % and count + 1, or not confirmed)
+ * Only for the types of unit whose descriptions have this request and the question before it (service records version 6);
+ * newer ones (KOMBSP21, IB_I20, D94BX7A0) reset by a routine, older ones cannot say whether they allow it. Of two engine
+ * units the first is asked and written to, as the workshop software does.
  */
 const { tr } = require('./strings');
+const { steady } = require('./steady');
 
 const KOMBI = 0x60, DME = 0x12, DSC = 0x29;
 const HMI = 'de.bmw.infotainment.KombiInterface_2';
 const UNITS = [{ addr: KOMBI, name: 'KOMBI' }, { addr: DME, name: 'DME' }, { addr: DSC, name: 'DSC' }];
-const READS = [[KOMBI, 0x1001], [DME, 0x1001], [DSC, 0x1001], [KOMBI, 0x1002]];
-const RESETTABLE = [0x03, 0x64];
+const READS = [[KOMBI, 0x1001], [DME, 0x1001], [DSC, 0x1001], [KOMBI, 0x1002], [DME, 0x1002], [DSC, 0x1002]];
+const CLUSTERS = /^(KOMB_G11|KOMBSP18|KOMBRDCT|KOMB_J29)$/, ENGINES = /^(DME8FF_R|D83BX7C0)$/, BRAKES = /^(DSC_G11|DSC_G20|DSC_G30N|DSC_I1|IB_G05|IB_G2X)$/;
+/** item -> the unit that keeps it, the types it is offered for, and the write (link.js) */
+const RESET = {
+    0x03: { addr: KOMBI, types: CLUSTERS, write: 'cbsReset' }, 0x64: { addr: KOMBI, types: CLUSTERS, write: 'cbsReset' }, 0x01: { addr: DME, types: ENGINES, write: 'cbsOil' },
+    0x02: { addr: DSC, types: BRAKES, write: 'cbsPads', pads: true }, 0x06: { addr: DSC, types: BRAKES, write: 'cbsPads', pads: true },
+};
 const NEED = ['ign', 'engine', 'still'];
+const REASONS = 8, MOST = 30;                        // the reasons against a reset that have words (str_service.js); the highest count a unit keeps
 // the unit that keeps an item; a copy elsewhere may lag behind it. Not named: the cluster
 const OWNER = { 0x01: DME, 0x07: DME, 0x0A: DME, 0x0D: DME, 0x23: DME, 0x02: DSC, 0x06: DSC };
 const CORE = [0x01, 0x02, 0x06, 0x03, 0x64];        // always listed, as "not on this car" when no source has them
@@ -25,7 +36,8 @@ const ORDER = CORE.concat([0x11, 0x10, 0x0A, 0x07, 0x0D, 0x04, 0x12, 0x23, 0x09,
 const TECHNICAL = [0x00, 0xE0, 0xE1, 0xFF];         // records that are no service item
 const REFRESH_MS = 60000, RETRY_MS = 10000, STALE_MS = 150000, READ_MS = 5000;
 const LIST_LAG_MS = 120000;                         // after a reset the car's own list may keep its old texts for a while
-const CHECKS = 3, CHECK_GAP_MS = 1200;              // reading back: the cluster may need a moment
+const CHECK_MS = [0, 1200, 1200, 2000, 2500, 3000], CHECK_READ_MS = 1500, CHECK_MOST_MS = 13000;     // the pauses before each reading back: a unit may need some seconds
+const BUSY = /TEMPORARILY_NOT_ACCEPTED|BUSY/i;       // the transport took nothing
 const TAG = 'cbs';
 
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
@@ -132,9 +144,9 @@ class Cbs {
         this.busy = true;
         try { await this._read(next[0], next[1]); } finally { this.busy = false; }
     }
-    async _read(addr, did, urgent) {
+    async _read(addr, did, urgent, ms) {
         const app = this.app, link = app.link, key = addr + ':' + did, old = this.src[key];
-        const r = await link.ask(addr, 0x22, [did >> 8, did & 255], urgent ? { ms: READ_MS, urgent } : { tag: TAG, ms: READ_MS });
+        const r = await link.ask(addr, 0x22, [did >> 8, did & 255], urgent ? { ms: ms || READ_MS, urgent } : { tag: TAG, ms: READ_MS });
         if (link !== app.link || (r.why === 'link' && !r.uds)) return null;                 // dropped, or another car by now
         const v = r.ok ? (did === 0x1001 ? decode(r.uds.slice(3), addr) : reasons(r.uds.slice(3))) : null, at = Date.now();
         const s = this.src[key] = v ? { state: 'ok', at, t: at, v, fails: 0 } : { state: r.ok ? 'format' : r.why, nrc: r.nrc, at, fails: ((old && old.fails) || 0) + 1 };
@@ -168,7 +180,10 @@ class Cbs {
         return ids.sort((a, b) => rank(a) - rank(b)).map((id) => {
             const rec = preferred(recs, id), own = OWNER[id] || KOMBI, h0 = hmi.find((x) => x.id === id);
             // what the list still says from before a reset does not count
-            const z = this.resetAt[id], old = z && h0 && (this.hmiAt < z.at || (now - z.at < LIST_LAG_MS && h0.way === z.way && h0.date === z.date)), h = h0 && !old ? h0 : null;
+            const z = this.resetAt[id];
+            // (the list came for the first time after the reset: taken for the old one until it changes)
+            if (z && z.way === undefined && h0) { z.way = h0.way; z.date = h0.date; }
+            const old = z && h0 && (this.hmiAt < z.at || (now - z.at < LIST_LAG_MS && h0.way === z.way && h0.date === z.date)), h = h0 && !old ? h0 : null;
             const it = { id, unit: UNITS.find((u) => u.addr === (rec ? rec.addr : own)).name, rec, copies: recs.filter((r) => r.id === id && r !== rec).map((r) => UNITS.find((u) => u.addr === r.addr).name) };
             it.avail = rec ? rec.avail : null; it.count = rec ? rec.count : null;
             it.way = (h && h.way) || (rec && rec.left != null ? (rec.unit === 'days' ? tr('svc.days', rec.left) : grouped(rec.left) + ' ' + rec.unit) : null);
@@ -182,23 +197,33 @@ class Cbs {
     }
     /** may this item be reset (apart from the car's condition): { can, why } */
     reset(id) {
-        if (RESETTABLE.indexOf(id) < 0) return { can: false, never: true, why: tr(OWNER[id] === DME ? 'svc.no.dme' : OWNER[id] === DSC ? 'svc.no.dsc' : 'svc.no.kombi') };
-        const list = this.get(KOMBI, 0x1002), rec = (this.get(KOMBI, 0x1001) || []).find((r) => r.id === id);
-        if (!rec) return { can: false, why: this.trouble(KOMBI) || tr('svc.no.record') };
-        if (!list) { const s = this.src[KOMBI + ':' + 0x1002]; return { can: false, why: !s || s.state === 'ok' ? tr('svc.no.asking') : tr('svc.no.asked', s.state === 'format' ? tr('svc.format') : this.app.why({ why: s.state, nrc: s.nrc })) }; }
-        if (list[id] === undefined) return { can: false, why: tr('svc.no.listed') };
-        if (list[id] !== 0) return { can: false, why: tr('svc.no.reason', list[id]) };
+        const R = RESET[id];
+        if (!R) return { can: false, never: true, why: tr('svc.no.item0') };
+        const unit = this.app.units.get(R.addr), name = this.name(R.addr);
+        if (unit && !R.types.test(unit.type || '')) return { can: false, never: true, why: tr('svc.no.type', name, unit.type || unit.index || tr('u.i.typeless')) };
+        const list = this.get(R.addr, 0x1002), rec = (this.get(R.addr, 0x1001) || []).find((r) => r.id === id);
+        if (!rec) { const t = this.trouble(R.addr); return { can: false, why: t ? tr('svc.no.unit', name, t) : tr('svc.no.record', name) }; }
+        if (!list) { const s = this.src[R.addr + ':' + 0x1002]; return { can: false, why: !s || s.state === 'ok' ? tr('svc.no.asking', name) : tr('svc.no.asked', s.state === 'format' ? tr('svc.format') : this.app.why({ why: s.state, nrc: s.nrc })) }; }
+        if (list[id] === undefined) return { can: false, why: tr('svc.no.listed', name) };
+        if (list[id] !== 0) return { can: false, why: tr('svc.no.reason', name, list[id] <= REASONS ? tr('svc.rr.' + list[id]) : tr('svc.rr.x', list[id])) };
         return { can: true };
     }
 
+    /** the short name the car's own unit has (a diesel's engine unit is the DDE) */
+    name(addr) { return this.app.units.any(addr).abbr; }
+    /** what has to be true besides the unit's own word; the pads: in P, as the parking brake has to be released (a manual has no P) */
+    _need(id) { return RESET[id] && RESET[id].pads && !this.app.manual ? NEED.concat('park') : NEED; }
+
     /* ---------- resetting ---------- */
-    checks() { return this.app.car.checks(NEED).concat(this.app.occupied('cbs') ? [{ key: 'chk.free', ok: false }] : []); }
-    may() { return this.app.car.may(NEED) && !this.app.occupied('cbs'); }
+    checks(id) { return this.app.car.checks(this._need(id)).concat(this.app.occupied('cbs') ? [{ key: 'chk.free', ok: false }] : []); }
+    may(id) { return this.app.car.may(this._need(id)) && !this.app.occupied('cbs'); }
     /** Stop all, the app hidden, service functions switched off: what has not been sent yet is not sent any more */
     cancel() { this.cancelled = true; }
-    /** what the cluster says now: { before } when the item may be reset, else { why } */
+    /** what the unit that keeps the item says now: { before } when it may be reset, else { why } */
     async prepare(id) {
-        const a = await this._read(KOMBI, 0x1002, true), b = await this._read(KOMBI, 0x1001, true), r = this.reset(id);
+        const first = this.reset(id), at = RESET[id] && RESET[id].addr;
+        if (first.never) return { why: first.why };
+        const a = await this._read(at, 0x1002, true), b = await this._read(at, 0x1001, true), r = this.reset(id);
         if (!a || !b) return { why: r.why || tr('svc.no.asked', tr('err.silent')) };
         return r.can ? { before: b.v.find((x) => x.id === id) } : { why: r.why };
     }
@@ -211,21 +236,25 @@ class Cbs {
     }
     async _run(id) {
         const app = this.app, link = app.link, done = (x) => { app.log.info('cbs reset ' + id.toString(16) + ': ' + x.state + (x.after ? ', ' + x.after.avail + ' %, count ' + x.before.count + ' -> ' + x.after.count : '')); return x; };
-        const guard = () => !this.cancelled && link === app.link && this.may();
+        const R = RESET[id], guard = () => !this.cancelled && link === app.link && !!R && this.may(id) && R.types.test((app.units.get(R.addr) || {}).type || '');
+        const no = this.reset(id);
+        if (no.never) return done({ state: 'failed', why: no.why });
         if (!guard()) return done({ state: 'failed', why: tr('err.blocked') });
         const p = await this.prepare(id);
         if (!p.before) return done({ state: 'failed', why: p.why });
-        const w = await link.write('cbsReset', KOMBI, [id], guard);
+        const w = await link.write(R.write, R.addr, [id], guard);
         // no answer: it may still have arrived, only the reading back can tell
-        if (!w.ok && w.why !== 'silent' && w.why !== 'transport') return done({ state: 'failed', before: p.before, why: app.why(w) });
+        if (!w.ok && w.why !== 'silent' && (w.why !== 'transport' || BUSY.test(w.detail || ''))) return done({ state: 'failed', before: p.before, why: app.why(w) });
         const said = (this.hmi || []).find((x) => x.id === id) || {};
         this.resetAt[id] = { at: Date.now(), way: said.way, date: said.date };
+        const t0 = steady(), full = p.before.count >= MOST;
         let after = null;
-        for (let i = 0; i < CHECKS && link === app.link; i++) {
-            if (i) await sleep(CHECK_GAP_MS);
-            const s = await this._read(KOMBI, 0x1001, true), r = s && s.v.find((x) => x.id === id);
+        for (let i = 0; i < CHECK_MS.length && link === app.link && !this.cancelled && steady() - t0 < CHECK_MOST_MS; i++) {
+            if (CHECK_MS[i]) await sleep(CHECK_MS[i]);
+            const s = await this._read(R.addr, 0x1001, true, CHECK_READ_MS), r = s && s.v.find((x) => x.id === id);
             if (r) after = r;
-            if (r && r.avail === 100 && r.count === ((p.before.count + 1) & 31)) {
+            // (pads watched by a wear sensor alone have no availability: the count tells)
+            if (r && (r.avail === 100 || (R.pads && r.avail == null && p.before.avail == null)) && (r.count === p.before.count + 1 || (full && (r.count !== p.before.count || p.before.avail !== 100)))) {
                 if (this.listening) this._listen();                       // the car's own texts, read again
                 return done({ state: 'confirmed', before: p.before, after });
             }
@@ -234,4 +263,4 @@ class Cbs {
         return done({ state: 'open', before: p.before, after, why: w.ok ? null : app.why(w) });
     }
 }
-module.exports = { Cbs, decode, reasons, preferred, hmiList, date, overdue, grouped };
+module.exports = { RESET, MOST, Cbs, decode, reasons, preferred, hmiList, date, overdue, grouped };

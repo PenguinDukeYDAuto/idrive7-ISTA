@@ -203,10 +203,15 @@ async function pages() {
     h.turn(1); assert(h.has(/^4A1C90D4$/)); h.tap(900, 520); assert.strictEqual(t.lst.sel, 3);
     h.tilt('E'); assert.strictEqual(sh.sub, 'xdrive'); const d = sh.page.view('xdrive'); await until(h, () => d.shown(d.acc.rows[3].item).ok, 3000, 'torque'); assert.strictEqual(d.shown(d.acc.rows[3].item).s, '接通'); tidy(h, 'xDrive');
     sh.open('kombi'); assert(h.has(/^27510$/)); tidy(h, 'cluster');
+    // a brake unit that refuses all of the table's identifiers keeps its page of them
+    const br = app.values.units[0x29]; app.values.list(0x29, true).forEach((q) => { const k = q.source.split('/')[0]; if (!/^F1/.test(k)) br.res[k] = { t: Date.now() + 60000, nrc: 0x31 }; });
+    sh.open('dsc', 'values'); h.draw(); assert.strictEqual(app.valueCount(0x29), 0); assert.strictEqual(sh.sub, 'values'); assert(h.has(/^本车不支持$/)); br.res = {};
+    sh.open('dsc', 'xdrive'); await h.wait(100); assert(h.has(/不是 DSC 的数值/), 'whose values these are');
     ok('brakes and cluster');
 
     // any other unit has its page under the unit list's tab, named in the first sub tab
     app.openUnit(0x40); assert.strictEqual(sh.page.id, 'unit'); assert.strictEqual(sh.page.tabId, 'tree'); assert(h.has(/^BDC · /));
+    await until(h, () => h.has(/冷媒压力|洗涤液|蓄电池传感器/), 4000, 'its values come first'); tidy(h, 'body controller values'); sh.open('unit', 'ident');
     await until(h, () => h.has(/^0F2680$/) && !h.has(/^读取中$/), 5000, 'identification'); h.turn(3); assert(h.has(/^22 F150$/)); tidy(h, 'identification');
     h.press(); assert(h.has(/^读取中$/)); await until(h, () => h.has(/^0F2680$/) && !h.has(/^读取中$/), 2000, 'read again');
     // refused as missing (by another app's refusals perhaps): not for ever, without a press

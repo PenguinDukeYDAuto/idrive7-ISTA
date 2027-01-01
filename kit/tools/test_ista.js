@@ -160,8 +160,9 @@ async function lateWrites() {
     L.rest(0x29, 400); s.calls.length = 0; assert.strictEqual(await L.read(0x29, 0xF190), undefined); assert(L.silent(0x29) && !s.calls.length); assert((await L.ask(0x29, 0x22, [0xF1, 0x90], { urgent: true })).uds, 'one that was asked for goes'); await h.wait(400); assert(!L.silent(0x29));
 
     // the platform ends the app: what is held is given back within its 200 ms, and nothing new goes out
-    s.answer = (a, sid, d) => (a === 0x13 ? null : sid === 0x22 && d[0] === 0x62 ? [0x62, 0x62, 0xFD, 3, 0xE8] : answers(a, sid, d)); h.shell.open('service', 'act'); await h.wait(700); ready(s);
-    const act = app.svc.act, run = act.start(act.items[0]); await h.wait(200); assert(act.active && act.run.phase === 'active'); s.calls.length = 0; h.shutdown(); await new Promise((r) => setTimeout(r, 150));
+    s.answer = (a, sid, d) => (a === 0x13 ? null : sid === 0x22 && d[0] === 0x62 ? [0x62, 0x62, 0xFD, 3, 0xE8] : answers(a, sid, d)); h.shell.open('service', 'act'); await h.wait(700);
+    const act = app.svc.act; for (let i = 0; i < 100 && (act.probing || !act.found.mirDim); i++) await h.wait(100);
+    ready(s); const run = act.start(act.items[0]); await h.wait(200); assert(act.active && act.run.phase === 'active'); s.calls.length = 0; h.shutdown(); await new Promise((r) => setTimeout(r, 150));
     assert(s.calls.some((c) => c[1] === 0x2F && c[4] === 0), 'the flap'); await run; assert.strictEqual((await L.write('cbsReset', 0x60, [3], () => true)).why, 'blocked');
     h.stop();
     ok('the app ended: the flap is given back in time');

@@ -18,9 +18,9 @@ The pictures show demo data.
 
 ## What it does
 
-- **Control units:** finds every unit that answers and shows its measured values, identification and faults.
+- **Control units:** finds every unit that answers and shows its measured values, identification and faults. Also rest current, battery replacements, automatic start/stop counters, parking brake, pad sensors, transfer case oil wear, refrigerant pressure and more, only for the unit types that were checked.
 - **Fault diagnosis:** reads and clears faults, Check Control messages, plausibility checks between signals, and a report as QR codes for a phone.
-- **Service functions:** CBS service resets, component activation, exhaust flap (also both flaps of a G-series V8, and following the driving mode), xDrive off / on, ambient light test, headlight LED test.
+- **Service functions:** CBS service resets (engine oil, brake pads, brake fluid, vehicle check), component activation (also mirror heating, interior mirror dimming, engine warning lamp), exhaust flap (also both flaps of a G-series V8, and following the driving mode), xDrive off / on, ambient light test, headlight LED test.
 - **Engineering:** cylinder comparison, mixture and boost, road test (0-100, 80-120, braking distance, estimated power), data log, high voltage / 48 V.
 
 **Read-only by default.** Whatever changes the car has to be enabled first in *Engineering > Settings*, and checks its conditions each time. All commands and conditions are listed in [apps/yd_ista/README.md](apps/yd_ista/README.md) (Chinese).
@@ -30,7 +30,7 @@ The pictures show demo data.
 On a G-series V8 (firmware `P18_23w44.2`), 2026-12-31:
 
 - **Works:** installing and starting, 35 control units identified, all faults read, both exhaust flaps opened, closed and handed back; the ambient light commands were accepted.
-- **Not tried on a car yet:** installing through the Store, the automatic exhaust flap, the results of the road test and the plausibility checks, clearing faults, service resets, exterior lamps, xDrive, the headlight LED test, the `611E` flap command, iDrive 8.
+- **Not tried on a car yet:** installing through the Store, the automatic exhaust flap, the results of the road test and the plausibility checks, clearing faults, service resets, the mirror and warning lamp tests, all values new in 0.1.4, exterior lamps, xDrive, the headlight LED test, the `611E` flap command, iDrive 8.
 
 ## Install
 

@@ -41,6 +41,9 @@ const READS = {
     alt: { every: 10000, again: 60000, from: [dme(0x4604, one('alt', (b) => (u16(b, 0) === 0xFFFF ? null : within(s16(b, 0) * 0.125, -50, 400))))] },
     soc: { every: 30000, again: 60000, from: [dme(0x40AD, history), dme(0x56F0, one('soc', (b) => within(s8(b, 0), 1, 100)))] },
     cap: { every: 300000, again: 60000, from: [dme(0x40A9, (b) => { const cap = within(b[0], 10, 250), capNew = within(b[2], 10, 250); return cap == null && capNew == null ? null : { cap, capNew }; })] },
+    // the current of the last rest phases, and when the battery was replaced (values_battery.js has all of it on the engine unit's page)
+    rest: { every: 300000, again: 60000, from: [dme(0x40AE, (b) => (b.length === 18 ? one('rest', (q) => within(q[0], 1, 255))(b) : null))] },
+    changed: { every: 300000, again: 60000, from: [dme(0x40AA, (b) => { const km = b.length === 9 ? u16(b, 1) : 0xFFFF; return km > 0 && km < 0xFFFF ? { changed: km * 10 } : null; })] },
     soh: { every: 300000, again: 60000, from: [dme(0x59AA, one('soh', (b) => within(s8(b, 0), 1, 100)))] },
 };
 /** 40AD: the charge the engine unit keeps, the five values before it, the time spent per band of charge */
@@ -51,7 +54,7 @@ function history(b) {
     return { soc, hist: hist.every((n) => n != null) ? hist : null, bands: bands.every((n) => n >= 0 && n < 0xFFFF) && bands.some((n) => n > 0) ? bands : null };
 }
 /** the read a value comes from */
-const OF = { volt: 'volt', amp: 'amp', temp: 'temp', alt: 'alt', soc: 'soc', hist: 'soc', bands: 'soc', cap: 'cap', capNew: 'cap', soh: 'soh' };
+const OF = { volt: 'volt', amp: 'amp', temp: 'temp', alt: 'alt', soc: 'soc', hist: 'soc', bands: 'soc', cap: 'cap', capNew: 'cap', soh: 'soh', rest: 'rest', changed: 'changed' };
 const hex = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
 
 class Battery {

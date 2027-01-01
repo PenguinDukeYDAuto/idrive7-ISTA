@@ -6,6 +6,7 @@
  * is missing stays English (test_ista_unit.js: none is).
  */
 const S = require('./strings');
+const TABLES = require('./value_tables');
 
 const NAMES = {
     // identification
@@ -70,6 +71,7 @@ const WORDS = {
     'To locked low': '转为锁止（低）', 'To locked high': '转为锁止（高）', 'Passive standby': '被动待机', Error: '故障', Precharge: '预充电', 'Active standby': '主动待机', '48 V -> 12 V (buck)': '48 V 到 12 V（降压）',
     '12 V -> 48 V (boost)': '12 V 到 48 V（升压）', 'Emergency mode': '应急模式', Crash: '碰撞', 'Diagnostic boost': '诊断升压', 'Diagnostic buck': '诊断降压', Invalid: '无效',
 };
+Object.assign(NAMES, TABLES.names); Object.assign(GROUPS, TABLES.groupNames); Object.assign(WORDS, TABLES.words);
 const zh = () => S.lang === 'zh';
 /** [zh, en] of a catalogue name, or null when it has no Chinese one */
 function pair(name) {

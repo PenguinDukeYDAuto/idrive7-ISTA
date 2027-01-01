@@ -27,7 +27,7 @@ class UnitPage extends Page {
     view(id) {
         if (this.views[id]) return this.views[id];
         const make = {
-            values: () => new ValuesView(this), xdrive: () => new ValuesView(this, { addr: VTG }), tyres: () => new TyresView(this), clutch: () => new ClutchView(this), shift: () => new ShiftView(this), heat: () => new HeatView(this),
+            values: () => new ValuesView(this), xdrive: () => new ValuesView(this, { addr: VTG, only: 'xDrive' }), tyres: () => new TyresView(this), clutch: () => new ClutchView(this), shift: () => new ShiftView(this), heat: () => new HeatView(this),
             ident: () => new IdentView(this), faults: () => new FaultsView(this),
         }[id];
         return make ? (this.views[id] = make()) : null;
@@ -38,7 +38,7 @@ class UnitPage extends Page {
         if (!this.unit) return out;
         if (this.addr === DSC) { put('tyres'); if (app.units.get(VTG)) put('xdrive'); }
         if (this.addr === KOMBI) put('values', 'u.cluster');
-        else if (this.addr === EGS || app.valueCount(this.addr) > 0 || (this.addr !== DSC && this._listed())) put('values');
+        else if (this.addr === EGS || app.valueCount(this.addr) > 0 || this._listed()) put('values');
         if (this.addr === EGS && app.svc.gearbox.variant) ['clutch', 'shift', 'heat'].forEach((id) => put(id));
         put('ident');
         if (app.svc.faults) put('faults');

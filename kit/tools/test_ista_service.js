@@ -97,9 +97,12 @@ async function pages(h, lang) {
         h.press(); await h.wait(500); h.turn(1); h.press(); await h.wait(700);
         assert(h.has(/复位已确认/)); assert(h.has(/6 % → 100 %，服务次数 2 → 3/));
         h.press(); assert.strictEqual(h.app.svc.cbs.items().find((x) => x.id === 3).avail, 100);
-        // touch: the first tap selects, the second presses; oil has no reset
-        h.tap(200, 250); assert.strictEqual(h.shell.page.at('cbs').sel, 0); h.tap(200, 250);
-        assert(h.shell.dlg && h.shell.dlg.buttons.length === 1 && h.has(/未经验证/)); h.press();
+        // touch: the first tap selects, the second presses; the particulate filter has no reset
+        const pf = h.app.svc.cbs.items().findIndex((x) => x.id === 7), y = 192 + 39 + 57 * pf + 28;
+        h.tap(200, y); assert.strictEqual(h.shell.page.at('cbs').sel, pf); h.tap(200, y);
+        assert(h.shell.dlg && h.shell.dlg.buttons.length === 1 && h.has(/未经核对/)); h.press();
+        // the dialogs of the oil and the pads
+        for (const i of [0, 1, 2]) { h.shell.page.at('cbs').select(i); layout(h, 'item ' + i); h.press(); await h.wait(500); layout(h, 'reset dialog ' + i); assert(h.has(i ? /松开驻车制动/ : /保养已经实际完成/)); h.shell.closeDialog(); }
         ok('reset with the knob, touch');
         h.set('allowWrites', false); h.shell.page.at('cbs').select(3); h.press();
         assert(h.has(/服务功能已关闭（只读）/)); h.shell.closeDialog();
@@ -142,7 +145,8 @@ async function realCar(c, h) {
     const link0 = h.app.link.ask; h.app.link.ask = function (a, s, d, o) { return link0.call(this, a, s, d, Object.assign({}, o, { ms: 60 })); };
     await tryReset('the cluster does not say'); h.app.link.ask = link0;
     c.hook = null; c.clear();
-    const no = await cbs.run(1); assert.strictEqual(no.state, 'failed'); assert.deepStrictEqual(c.writes(), [], 'oil is never sent');
+    for (const id of [7, 0x23, 0x11, 99]) { const no = await cbs.run(id); assert.strictEqual(no.state, 'failed'); assert(/未经核对/.test(no.why), no.why); }
+    assert.deepStrictEqual(c.writes(), [], 'an item without a checked reset is never sent');
     await settled(); ok('reset guards');
 
     /* ---------- the reset: bytes and honest result ---------- */
@@ -196,8 +200,13 @@ async function realCar(c, h) {
     ok('lamps: bytes, times, always ended');
     act.forget(); c.hook = (a, s, d) => (s === 0x22 && d[0] === 0xD5 ? [0x62, 0xD5, 0x42].concat(new Array(27).fill(0), [0xFD, 0xFD, 0xFD]) : s === 0x22 && (d[0] === 0x62 || d[0] === 0x64 || d[0] === 0x63) ? [0x7F, 0x22, 0x31] : undefined);
     await act.probe();
-    assert.deepStrictEqual(['flapOpen', 'high', 'brake', 'fan'].map((id) => act.state(it(id)).key), ['absent', 'ok', 'closed', 'closed']);
-    c.hook = null; ok('what the car has');
+    assert.deepStrictEqual(['flapOpen', 'high', 'brake', 'fan', 'mil'].map((id) => act.state(it(id)).key), ['absent', 'ok', 'closed', 'closed', 'absent']);
+    act.forget(); c.hook = (a, s, d) => (s === 0x22 && d[0] === 0xE4 ? [0x62, 0xE4, 0x50, 1, 1, 1, 0, 1, 0xFD, 0xFD, 0xFD] : s === 0x22 && d[0] === 0xD3 && d[1] === 0x30 ? [0x62, 0xD3, 0x30, 0xFF] : undefined); await act.probe();
+    assert.deepStrictEqual(['mirHeat', 'mirDim'].map((id) => act.state(it(id)).key), ['absent', 'closed']);
+    const body = h.app.units.get(0x40), eng = h.app.units.get(0x12), T = [body.type, eng.type]; body.type = 'BDC_G11'; eng.type = 'D83BX7C0'; act.forget(); c.hook = null; await act.probe();
+    assert.deepStrictEqual(['mirHeat', 'mirDim', 'mil'].map((id) => act.state(it(id)).key), ['type', 'type', 'type']); for (const id of ['mirHeat', 'mirDim', 'mil']) await never(id, id + ' on another type');
+    assert(/BDC_G11/.test(act.why('mirHeat', act.state(it('mirHeat'))))); body.type = T[0]; eng.type = T[1]; act.forget(); await act.probe();
+    ok('what the car has');
 
     /* ---------- calibration sends nothing, the battery only reads ---------- */
     await open('cal', 100); c.clear(); for (let i = 0; i < 10; i++) { h.press(); if (h.shell.sub !== 'cal') h.shell.open('service', 'cal'); h.turn(1); } await h.wait(300);
@@ -219,6 +228,106 @@ async function realCar(c, h) {
     h.stop();
 }
 
+/** what came after the first car: oil and pads in the unit that keeps them, the warning lamp, the mirrors; each part with a car of its own */
+async function ready(c, h) {
+    c.modules = { DemoCar: require(path.join(h.js, 'democar.js')).DemoCar, parts: require(path.join(h.js, 'parts.js')).demo };
+    for (let i = 0; i < 60 && !(h.app.units.tried && !h.app.units.busy); i++) await h.wait(100);
+    const { act } = h.app.svc;
+    return { cbs: h.app.svc.cbs, act, it: (id) => act.items.find((x) => x.id === id), settled: async () => { c.good(); while (h.app.waking || h.app.units.busy) await h.wait(100); } };
+}
+async function owners(c, h) {
+    const { cbs, settled } = await ready(c, h);
+    h.shell.open('service', 'cbs'); await settled();
+    /* ---------- oil and pads: to the unit that keeps them, and only to a type that was checked ---------- */
+    for (const q of [[1, '12', '01', 48, 4], [2, '29', '02', 32, 1], [6, '29', '06', 13, 1]]) {
+        c.good(); c.clear(); let r = await cbs.run(q[0]);
+        assert.deepStrictEqual([r.state, r.before.avail, r.before.count, r.after.avail, r.after.count], ['confirmed', q[3], q[4], 100, q[4] + 1], 'item ' + q[0]);
+        assert.deepStrictEqual(c.writes(), [q[1] + ': ' + RESET(q[2])]); assert(!c.log.some((x) => x.sid !== 0x22 && x.addr === 0x13), 'never to the second engine unit');
+        assert.deepStrictEqual(c.log.filter((x) => x.addr === parseInt(q[1], 16)).map((x) => x.s.slice(0, 8)), ['22 10 02', '22 10 01', '2E 10 01', '22 10 01']);
+    }
+    const noReset = async (id, why, re) => { c.clear(); const x = await cbs.run(id); assert.strictEqual(x.state, 'failed', why); assert.deepStrictEqual(c.writes(), [], why); if (re) assert(re.test(x.why), why + ': ' + x.why); };
+    c.good(); c.set({ stage: 'D' }); await noReset(2, 'pads in D'); c.good(); h.app.car.v.stage = null; await noReset(6, 'pads, selector unknown');
+    c.good(); c.set({ stage: 'D' }); c.clear(); let r = await cbs.run(1); assert.strictEqual(r.state, 'confirmed', 'the oil needs no P'); c.good();
+    for (const q of [[1, 0x12, 'DME_BX8'], [1, 0x12, 'D94BX7A0'], [1, 0x12, null], [2, 0x29, 'DSC_25'], [6, 0x29, 'IB_I20'], [3, 0x60, 'KOMBSP21'], [0x64, 0x60, null]]) {
+        const u = h.app.units.get(q[1]), was = u.type; u.type = q[2]; await noReset(q[0], 'type ' + q[2], /没有经过核对的复位指令/); u.type = was;
+    }
+    const say = (list) => (a, s, d) => (s === 0x22 && d[0] === 0x10 && d[1] === 0x02 && a !== 0x60 ? (list ? [0x62, 0x10, 0x02].concat(list) : [0x7F, 0x22, 0x31]) : undefined);
+    c.hook = say([1, 8, 0, 2, 4, 0]); await noReset(1, 'parked', /DME 当前不允许复位：车辆处于停驻状态/); await noReset(2, 'wrong state', /状态不正确/); await noReset(6, 'not listed', /未将该项目列为可复位/);
+    c.hook = say([1, 0x85, 0]); await noReset(1, 'a reason without words', /代码 133/); c.hook = say(null); await noReset(1, 'the question refused', /无法确认/);
+    c.hook = (a, s, d) => (s === 0x22 && d[0] === 0x10 && d[1] === 0x01 && a === 0x12 ? [0x62, 0x10, 0x01, 7, 0x54, 0xB0, 1, 1, 0xFD, 0xBD, 0, 0, 0, 0, 0] : undefined); await noReset(1, 'the engine unit has no oil record', /没有该项目的记录/);
+    // pads with a wear sensor alone: no availability before or after, the count tells; and the last count there is
+    let cnt = 1; const wear = (a, s, d) => (a !== 0x29 ? undefined : s === 0x2E ? (cnt++, [0x6E, 0x10, 0x01]) : d[0] === 0x10 && d[1] === 0x01 ? [0x62, 0x10, 0x01, 2, 0x80, 0, 0x0F, cnt, 0xFD, 0, 0, 0, 0, 0, 0] : undefined);
+    c.hook = wear; r = await cbs.run(2); assert.deepStrictEqual([r.state, r.before.avail, r.after.count], ['confirmed', null, 2]);
+    // the oil has one: without it nothing is confirmed
+    const rec = (id, count, avail) => [0x62, 0x10, 0x01, id, 0x80, 0, 0x0F, count, avail, 0, 0, 0, 0, 0, 0];
+    // the count at its limit: the availability tells, and no 31st service is announced
+    let done = false; c.hook = (a, s, d) => (a !== 0x12 ? undefined : s === 0x2E ? (done = true, [0x6E, 0x10, 0x01]) : d[0] === 0x10 && d[1] === 0x01 ? rec(1, 30, done ? 100 : 48) : undefined);
+    c.good(); r = await cbs.run(1); assert.strictEqual(r.state, 'confirmed', 'count 30');
+    // the transport never took it: not reset, not "no answer"
+    c.hook = null; c.verdict = (a, s) => (s === 0x2E ? 'TEMPORARILY_NOT_ACCEPTED' : null); c.good(); r = await cbs.run(1); c.verdict = null; assert.strictEqual(r.state, 'failed');
+    // silent after the reset: over in time, and Stop all ends the waiting
+    let sent = false; c.hook = (a, s, d) => (a !== 0x12 ? undefined : s === 0x2E ? (sent = true, [0x6E, 0x10, 0x01]) : sent && s === 0x22 && d[0] === 0x10 ? null : undefined);
+    c.good(); let t = Date.now(); const q1 = cbs.run(1); for (let i = 0; i < 40 && !sent; i++) await sleep(50); await sleep(200); cbs.cancel(); r = await q1; assert(r.state === 'open' && Date.now() - t < 5000, 'cancelled while reading back: ' + (Date.now() - t));
+    c.hook = null; await settled(); ok('oil and pads: bytes, types, reasons');
+
+    assert(!h.logs.some((l) => /^error/.test(l)), h.logs.filter((l) => /^error/.test(l)).join('\n'));
+    h.stop();
+}
+async function parts(c, h, which) {
+    const { act, it, settled } = await ready(c, h), again = setInterval(c.repeat, 2000);          // (speed and rpm go on being sent)
+    h.shell.open('service', 'act'); await settled(); await h.wait(600);
+    let x = null, t0 = 0;
+    const never = async (id, why) => { c.clear(); const y = await act.start(it(id)); assert(!y.ok, why); assert.deepStrictEqual(c.writes(), [], why); };
+    const run = async (id, end, why) => { c.clear(); const p = act.start(it(id)); await h.wait(250); assert(act.active && act.run.phase === 'active', id); assert.strictEqual(await act.start(it('high')), null, 'one at a time'); end(); const y = await p; assert(y.ok && !act.active, why); return y; };
+    /* ---------- the engine warning lamp ---------- */
+    for (const id of ['mil', 'mirHeat', 'mirDim']) {
+        assert.strictEqual(act.state(it(id)).key, 'ok', id);
+        for (const bad of [{ cond: null }, { cond: 5 }, { speed: null }, { speed: 2 }, { stage: 'D' }]) { c.good(); c.set(bad); await never(id, id + ' ' + JSON.stringify(bad)); }
+        c.good(); h.set('allowWrites', false); await never(id, id + ' off'); h.set('allowWrites', true); h.panic(true); await never(id, id + ' Stop all'); h.panic(false);
+    }
+    if (which === 'mil') {
+        c.good(); c.set({ cond: 10, rpm: 800 }); await never('mil', 'with the engine running');
+        const M0 = '12: 2F 60 D4 03 00 00', M1 = '12: 2F 60 D4 03 00 01', ME = '12: 2F 60 D4 00';
+        c.good(); c.clear(); let t0 = Date.now(); x = await act.start(it('mil')); assert.deepStrictEqual(c.writes(), [M0, M1, M0, M1, M0, M1, ME]); assert(x.ok && /已回读到熄灭和点亮。控制已交还/.test(x.text), x.text); assert(!act.owed && !fs.existsSync(act.mark)); assert(Date.now() - t0 > 11500 && Date.now() - t0 < 13500);
+        c.good(); await run('mil', () => act.stop('user'), 'stopped'); assert.deepStrictEqual(c.writes(), [M0, ME]);
+        c.good(); await run('mil', () => c.set({ rpm: 900, cond: 10 }), 'the engine started'); assert.deepStrictEqual(c.writes(), [M0, ME]);
+        c.good(); await run('mil', () => h.show(false), 'hidden'); assert.deepStrictEqual(c.writes(), [M0, ME]); h.show(true); h.draw();
+        c.hook = (a, s, d) => (s === 0x2F && d[1] === 0xD4 && d[2] === 3 ? [0x7F, 0x2F, 0x31] : undefined); c.good(); c.clear(); x = await act.start(it('mil')); assert(!x.ok && !x.unsure); assert.deepStrictEqual(c.writes(), [M0], 'refused: nothing to give back');
+        assert.strictEqual(act.state(it('mil')).key, 'refused'); c.hook = (a, s, d) => (s === 0x2F && d[1] === 0xD4 && d[2] === 3 ? null : undefined); c.clear(); x = await act.start(it('mil')); assert(!x.ok && x.unsure); assert.deepStrictEqual(c.writes(), [M0, ME], 'no answer: given back all the same');
+        // accepted, but the lamp never goes off: that it is lit proves nothing
+        c.hook = (a, s, d) => (s === 0x22 && d[0] === 0x64 && d[1] === 0xD4 ? [0x62, 0x64, 0xD4, 1] : undefined); c.good(); c.clear(); const stuck = act.start(it('mil')); await h.wait(5200); act.stop('user'); x = await stuck; assert(/一直报告点亮/.test(x.text), x.text);
+        // stopped while the first answer is missing: not "not started", and not waited for
+        c.hook = (a, s, d) => (s === 0x2F && d[1] === 0xD4 && d[2] === 3 ? null : undefined); c.good(); c.clear(); const st = act.start(it('mil')); await sleep(300); act.stop('user'); x = await st; assert(!x.ok && x.unsure, 'not confirmed'); assert.deepStrictEqual(c.writes(), [M0, ME]);
+        // the unit away while the lamp is given back: owed until it says yes, marked for the next start
+        let away = true; c.hook = (a, s, d) => (away && s === 0x2F && d[1] === 0xD4 && d[2] === 0 ? null : undefined); c.good(); const p1 = act.start(it('mil')); await h.wait(400); act.stop('user'); x = await p1;
+        assert(x.open && /将自动重试/.test(x.text), x.text); assert(act.owed && fs.existsSync(act.mark)); away = false; c.clear(); act.owedAt.next = 0; for (let i = 0; i < 150 && act.owed; i++) await h.wait(100); await h.wait(1200); assert.deepStrictEqual(c.writes(), [ME]); assert(!act.owed && !fs.existsSync(act.mark));
+        // a start with the mark there: paid back by itself, once
+        fs.writeFileSync(act.mark, '1'); const { Activation } = require(path.join(h.js, 'svc_activation.js')); const fresh = new Activation(h.app); assert(fresh.owed); c.clear(); for (let i = 0; i < 150 && fresh.owed; i++) await h.wait(100); await h.wait(1200); assert.deepStrictEqual(c.writes(), [ME], 'once'); assert(!fresh.owed && !fs.existsSync(act.mark));
+        // the app is ended while an answer is missing: given back within its 200 ms all the same
+        c.hook = (a, s, d) => (s === 0x2F && d[1] === 0xD4 && d[2] === 3 ? null : undefined); c.good(); c.clear(); act.start(it('mil')); await sleep(300); h.shutdown(); await sleep(150); assert.deepStrictEqual(c.writes(), [M0, ME], 'within 150 ms');
+        c.hook = null; ok('engine warning lamp: bytes, always handed back');
+
+    } else {
+        const HEAT = '40: 2E D3 2D 00 04 00 3C', COLD = '40: 2E D3 2D 00 00 00 00', DIM = '40: 2E D3 2F 0A';
+        c.good(); x = await run('mirHeat', () => act.stop('user'), 'stopped'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]); assert(x.pct === 100 && /曾接通/.test(x.text), x.text);
+        c.good(); await run('mirHeat', () => c.set({ speed: 4 }), 'the car moves'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]);
+        c.good(); await run('mirHeat', () => h.shell.open('service', 'cal'), 'page left'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]); h.shell.open('service', 'act');
+        const has = (did, d2) => (a, s, d) => (s === 0x22 && ((d[0] << 8) | d[1]) === did ? [0x62, d[0], d[1]].concat(d2) : undefined);
+        c.good(); c.hook = has(0xD32D, [0, 1, 0, 50]); await never('mirHeat', 'on already'); c.hook = has(0xD321, [0, 1]); await never('mirHeat', 'the unit protects it'); c.hook = has(0xD32D, [0, 1]); await never('mirHeat', 'another layout');
+        c.hook = null; c.good(); c.clear(); t0 = Date.now(); x = await act.start(it('mirDim')); assert.deepStrictEqual(c.writes(), [DIM]); assert(x.ok && /曾接通/.test(x.text) && Date.now() - t0 > 9500, x.text);
+        c.good(); x = await run('mirDim', () => act.stop('user'), 'stopped'); assert.deepStrictEqual(c.writes(), [DIM]); assert(/不再等待，后视镜最迟约 \d+ 秒后恢复/.test(x.text), x.text);
+        c.car.state.mirDim = 0; c.hook = (a, s, d) => (s === 0x2E && d[0] === 0xD3 && d[1] === 0x2F ? null : undefined); c.good(); c.clear(); x = await act.start(it('mirDim')); assert(!x.ok && x.unsure && /最迟约 \d+ 秒后自动结束/.test(x.text) && !/已发送结束指令/.test(x.text), x.text); assert.deepStrictEqual(c.writes(), [DIM]);
+        // switched off, but still on by what it reports: once more
+        let offs = 0; c.hook = (a, s, d) => { if (s === 0x2E && d[1] === 0x2D && d[3] === 0) offs++; return s === 0x22 && d[0] === 0xD3 && d[1] === 0x2D && offs === 1 ? [0x62, 0xD3, 0x2D, 0, 1, 0, 100] : undefined; }; c.good(); await run('mirHeat', () => act.stop('user'), 'stopped'); assert.deepStrictEqual(c.writes(), [HEAT, COLD, COLD]);
+        c.hook = null; await h.wait(200);
+        // a unit whose type came late is looked at again; one whose type went is not written to
+        const u = h.app.units.get(0x40), ty = u.type; act.forget(); u.type = null; await act.probe(); assert.strictEqual(act.state(it('mirHeat')).key, 'type'); u.type = ty; await act.probe(); assert.strictEqual(act.state(it('mirHeat')).key, 'ok'); u.type = null; await never('mirHeat', 'the type is gone'); u.type = ty;
+        await h.wait(300); ok('mirrors: bytes, their own time, ended early');
+    }
+    clearInterval(again);
+    assert(!h.logs.some((l) => /^error/.test(l)), h.logs.filter((l) => /^error/.test(l)).join('\n'));
+    h.stop();
+}
 /** what a car, a finger or a second change at the wrong moment can do; a car of its own beside the others */
 async function edges(c, h) {
     c.modules = { DemoCar: require(path.join(h.js, 'democar.js')).DemoCar, parts: require(path.join(h.js, 'parts.js')).demo };
@@ -345,8 +454,9 @@ async function noLink(h) {
     texts();
     const allow = { allowWrites: true }, demo = await start({ demo: 'on', settings: allow }), c = standIn(), real = await start({ demo: 'off', signals: c.signals, settings: allow });
     const c2 = standIn(), other = await start({ demo: 'off', signals: c2.signals, settings: Object.assign({}, allow) }), none = await start({ demo: 'off', settings: Object.assign({}, allow) }), c3 = standIn(), third = await start({ demo: 'off', signals: c3.signals, settings: Object.assign({}, allow) });
+    const more = [standIn(), standIn(), standIn()], cars = []; for (const q of more) cars.push(await start({ demo: 'off', signals: q.signals, settings: Object.assign({}, allow) }));
     parsing(real.js); latin(real.js);
-    await Promise.all([pages(demo, 'zh').then(() => { demo.set('allowWrites', true); return pages(demo, 'en'); }).then(() => demo.stop()), realCar(c, real), edges(c2, other), together(c3, third), noLink(none)]);
+    await Promise.all([pages(demo, 'zh').then(() => { demo.set('allowWrites', true); return pages(demo, 'en'); }).then(() => demo.stop()), realCar(c, real), edges(c2, other), together(c3, third), noLink(none), owners(more[0], cars[0]), parts(more[1], cars[1], 'mil'), parts(more[2], cars[2], 'mirrors')]);
     console.log('test_ista_service: ' + n + ' groups passed');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -20,10 +20,15 @@ const FAULT_READS = [0x02, 0x03, 0x04, 0x06, 0x17];        // of 0x19
 const byte = (n) => n >= 0 && n <= 0xFF && n === Math.floor(n);
 const LIN = { 0: [0xDA, 0x5E], 1: [0xE3, 0xD1] }, HEAD = (a) => a === 0x43 || a === 0x44, ENGINE = (a) => a === 0x12 || a === 0x13;
 const channels = (n, ch, cur) => { const d = [0x01, 0x30, 0x00]; for (let i = 1; i <= n; i++) d.push(i === ch ? cur : 0, i === ch && cur ? 100 : 0); return d; };
+// one service item set to 100 %, its count one up, all else left to the unit: the description of every unit with service records of version 6
+const service = (ids) => (id) => (ids.indexOf(id) >= 0 ? [0x10, 0x01, 0x01, id, 0x64, 0x1F, 0x80, 0x00, 0x0F, 0xFF, 0x0F, 0x3F, 0xFF, 0x00] : null);
 const WRITES = {
     clearFaults: { sid: 0x14, unit: () => true, data: () => [0xFF, 0xFF, 0xFF], ms: 8000 },
     // the instrument cluster's service reset, as taken from a workshop tool on a G20: brake fluid and vehicle check only
-    cbsReset: { sid: 0x2E, unit: (a) => a === 0x60, data: (id) => (id === 0x03 || id === 0x64 ? [0x10, 0x01, 0x01, id, 0x64, 0x1F, 0x80, 0x00, 0x0F, 0xFF, 0x0F, 0x3F, 0xFF, 0x00] : null), ms: 6000 },
+    cbsReset: { sid: 0x2E, unit: (a) => a === 0x60, data: service([0x03, 0x64]), ms: 6000 },
+    // the same request to the unit that keeps the record (svc_cbs.js asks it first): engine oil, brake pads front and rear
+    cbsOil: { sid: 0x2E, unit: (a) => a === 0x12, data: service([0x01]), ms: 6000 },
+    cbsPads: { sid: 0x2E, unit: (a) => a === 0x29, data: service([0x02, 0x06]), ms: 6000 },
     // the engine unit's exhaust flap (a V8 has two units, each with one: flapunits.js); it takes it back by itself after about 20 s. hard: not waited for longer, whatever the unit
     // says in between (its end could not go before)
     flapOpen: { sid: 0x2F, unit: ENGINE, data: () => [0x60, 0xFD, 0x03, 0x03, 0xE8], ms: 2500, hard: 2500 },
@@ -36,6 +41,13 @@ const WRITES = {
     // all-wheel drive until the ignition goes off: the brake unit's job (1 on, 0 off), or a G05's chassis unit's (off only)
     xdrive: { sid: 0x2E, unit: (a) => a === 0x29, data: (on) => (on === 0 || on === 1 ? [0xDB, 0xE1, on] : null), ms: 3000 },
     xdriveVip: { sid: 0x2E, unit: (a) => a === 0x39, data: (on) => (on === 0 ? [0xDB, 0x2F, 0x00] : null), ms: 3000 },
+    // the engine warning lamp: on, off, and back to the engine unit
+    mil: { sid: 0x2F, unit: (a) => a === 0x12, data: (on) => (on === 0 || on === 1 ? [0x60, 0xD4, 0x03, 0x00, on] : null), ms: 2500, hard: 2500 },
+    milEnd: { sid: 0x2F, unit: (a) => a === 0x12, data: () => [0x60, 0xD4, 0x00], ms: 3000, hard: 3000, ends: true },
+    // the exterior mirrors' heating at its highest step for 60 s (the body controller ends it by itself), and off; the interior mirror dark for 10 s
+    mirrorHeat: { sid: 0x2E, unit: (a) => a === 0x40, data: () => [0xD3, 0x2D, 0x00, 0x04, 0x00, 0x3C], ms: 2000, hard: 2500 },
+    mirrorHeatEnd: { sid: 0x2E, unit: (a) => a === 0x40, data: () => [0xD3, 0x2D, 0x00, 0x00, 0x00, 0x00], ms: 2000, hard: 2500, ends: true },
+    mirrorDim: { sid: 0x2E, unit: (a) => a === 0x40, data: () => [0xD3, 0x2F, 0x0A], ms: 2000, hard: 2500 },
     // one exterior lamp for t x 10 ms (the body controller ends it by itself), t = 0 ends it
     lamp: { sid: 0x2E, unit: (a) => a === 0x40 || a === 0x10, data: (fn, t) => (byte(fn) && t >= 1 && t <= 15 ? [0xD5, 0x42, 0x00, fn, 0x00, t] : null), ms: 1500 },
     lampEnd: { sid: 0x2E, unit: (a) => a === 0x40 || a === 0x10, data: (fn) => (byte(fn) ? [0xD5, 0x42, 0x00, fn, 0x00, 0x00] : null), ms: 1500, ends: true },
@@ -62,7 +74,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class Link {
     /** o: { signals, log, demo: true for the made-up car, panic: () => bool, diag: the car's Diag of an earlier Link (it is made once) } */
     constructor(o) {
-        this.log = o.log; this.demo = !!o.demo; this.panic = o.panic || (() => false);
+        this.log = o.log; this.demo = !!o.demo; this.panic = o.panic || (() => false); this.closing = o.closing || (() => false);
         this.diag = o.diag || new Diag(o.signals, o.log);
         this.diag.quiet = true; this.diag.busyLog = false; this.diag.busyMs = 150;
         this.queue = []; this.running = false; this.now = null; this.closed = false;
@@ -86,7 +98,8 @@ class Link {
             const j = { fn, done: resolve, fail: reject, urgent: !!(o && o.urgent), tag: o && o.tag, ends: !!(o && o.ends), write: !!(o && o.write), gone: false };
             const before = (q) => q.ends || (j.urgent && !j.ends && q.urgent);
             if (j.urgent || j.ends) { let i = 0; while (i < this.queue.length && before(this.queue[i])) i++; this.queue.splice(i, 0, j); } else this.queue.push(j);
-            if (j.ends && this.now && !this.now.write) this.now.cut();
+            // (the app is being ended, 200 ms are left: then the answer to a write is not waited for either)
+            if (j.ends && this.now && (!this.now.write || (this.closing() && !this.now.ends))) this.now.cut();
             this._pump();
         });
     }

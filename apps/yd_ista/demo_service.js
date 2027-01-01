@@ -30,16 +30,31 @@ function state(car) {
     return (now = car.state.service);
 }
 const record = (i) => [i.id].concat(be(i.left), [1, i.count, i.avail, i.km, i.due[0], i.due[1], i.months, 0, 0]);
-/** the cluster's reset: 100 %, one service more, the next date worked out by itself */
-function reset(s, data) {
-    const i = s.items.find((x) => x.unit === KOMBI && x.id === data[3]), rest = [0x64, 0x1F, 0x80, 0x00, 0x0F, 0xFF, 0x0F, 0x3F, 0xFF, 0x00];
+/** the reset by the unit that keeps the item: 100 %, one service more, the next date worked out by itself */
+function reset(s, unit, data) {
+    const i = s.items.find((x) => x.unit === unit && x.id === data[3]), rest = [0x64, 0x1F, 0x80, 0x00, 0x0F, 0xFF, 0x0F, 0x3F, 0xFF, 0x00];
     if (!i || data[2] !== 1 || data.length !== 14 || !rest.every((b, k) => data[4 + k] === b)) return [0x7F, 0x2E, 0x31];
-    i.avail = 100; i.count = (i.count + 1) & 31; i.due = month(new Date(), i.months); i.colour = 'GREEN';
-    if (i.left !== NONE) i.left = i.km * 100;
+    i.avail = 100; i.count = (i.count + 1) & 31; if (i.months) i.due = month(new Date(), i.months); i.colour = 'GREEN';
+    if (i.left !== NONE) i.left = (i.km || 35) * 100;
     return [0x6E, 0x10, 0x01];
 }
 /** the car standing with the ignition on and the engine off: the battery feeds it */
 const volts = () => wave(37, 12.41, 12.47), amps = () => wave(23, -14.5, -11);
+
+/** the mirrors: both tests run out by themselves */
+function mirrors(car, sid, data, id, ok) {
+    const s = car.state, left = (k) => !!s[k] && Date.now() < s[k];
+    if (sid === 0x22) {
+        if (id === 0xE450) return ok([1, 1, 1, 1, 1, 0xFD, 0xFD, 0xFD]);
+        if (id === 0xD330) return ok([1]);
+        if (id === 0xD321) return ok([0, 0]);
+        if (id === 0xD32D) return ok(left('mirHeat') ? [0, 1, 0, 100] : [0, 0, 0, 0]);
+        if (id === 0xD32F) return ok([left('mirDim') ? 100 : 0]);
+    }
+    if (sid === 0x2E && id === 0xD32D) { s.mirHeat = data[3] ? Date.now() + ((data[4] << 8) | data[5]) * 1000 : 0; return [0x6E, 0xD3, 0x2D]; }
+    if (sid === 0x2E && id === 0xD32F) { s.mirDim = Date.now() + data[2] * 1000; return [0x6E, 0xD3, 0x2F]; }
+    return null;
+}
 
 /** the ambient lights of a G20 on their two LIN buses, one with a broken wire; the headlights (FLM02), channel 6 dark on the left */
 const LIN = [[0x0F, 0x0E, 0x0C, 0x12, 0x22, 0x10, 0x04], [0x15, 0x17, 0x13, 0x01, 0x03, 0x08, 0x07, 0x05, 0x0B, 0x21, 0x09, 0x02]];
@@ -72,7 +87,11 @@ module.exports = {
         const id = (data[0] << 8) | data[1], ok = (d) => [0x62, data[0], data[1]].concat(d);
         if (sid === 0x22 && id === 0x1001 && (addr === KOMBI || addr === DME || addr === DSC)) return ok(state(car).items.filter((i) => i.unit === addr || (addr === KOMBI && i.id === 0x01)).reduce((a, i) => a.concat(record(i)), []));
         if (sid === 0x22 && id === 0x1002 && addr === KOMBI) return ok([0x01, 1, 0, 0x03, 0, 0, 0x64, 0, 0]);
-        if (sid === 0x2E && id === 0x1001 && addr === KOMBI) return reset(state(car), data);
+        if (sid === 0x22 && id === 0x1002 && addr === DME) return ok([0x01, 0, 0, 0x07, 6, 0]);
+        if (sid === 0x22 && id === 0x1002 && addr === DSC) return ok([0x02, 0, 0, 0x06, 0, 0]);
+        if (sid === 0x2E && id === 0x1001 && (addr === KOMBI || addr === DME || addr === DSC)) return reset(state(car), addr, data);
+        const glass = addr === BDC && mirrors(car, sid, data, id, ok);
+        if (glass) return glass;
         // all-wheel drive off, as the brake unit takes it
         if (addr === DSC && id === 0xDBE1) { if (sid === 0x22) return ok([car.state.rwd ? 0 : 1]); if (sid === 0x2E) { car.state.rwd = data[2] === 0; return [0x6E, 0xDB, 0xE1]; } }
         if (addr === BDC && id === 0xD542) {
@@ -89,6 +108,10 @@ module.exports = {
             s.flap = data[2] === 0x03 ? { pct: (data[3] << 8) | data[4], until: Date.now() + 20000 } : null;
             return [0x6F, 0x60, 0xFD, data[2]].concat(data.slice(3));
         }
+        // the warning lamp: lit by itself with the engine off, or as it is told
+        if (sid === 0x2F && id === 0x60D4) { car.state.mil = data[2] === 0x03 ? data[4] : null; return [0x6F, 0x60, 0xD4, data[2]].concat(data.slice(3)); }
+        if (sid === 0x22 && id === 0x62D4) return ok([0, car.state.mil || 0]);
+        if (sid === 0x22 && id === 0x64D4) return ok([car.state.mil == null ? 1 : car.state.mil]);
         if (sid === 0x01 && data[0] === 0x42) return [0x41, 0x42].concat(be(volts() * 1000));
         if (sid !== 0x22) return undefined;
         switch (id) {
@@ -100,7 +123,7 @@ module.exports = {
             case 0x4604: return ok([0, 0]);
             case 0x56F0: return ok([78]);
             case 0x59AA: return ok([92]);
-            case 0x40A9: return ok([90, 0, 90]);
+            case 0x40A9: return ok([90, 1, 90, 1, 88, 211, 1, 216, 0]);
             case 0x40AD: return ok([78, 0, 77, 0, 79, 0, 80, 0, 77, 0, 75, 0].concat(be(20), be(60), be(140), be(380), be(300), be(100)));
             default: return undefined;
         }

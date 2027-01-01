@@ -54,6 +54,8 @@ async function ambient() {
     ok('ambient: always the car\'s again');
     // one at a time
     c.hook = null; const act = app.svc.act; await act.probe(); let p = amb.test(amb.lights[1]); await sleep(30); const other = await act.start(act.items[2]); assert(!other.ok); await p; p = act.start(act.items[0]); await sleep(60); assert.strictEqual((await amb.test(amb.lights[1])).state, 'not'); act.stop('user'); await p;
+    // (the ignition was off and on above: the units are identified again first, and nothing is read meanwhile)
+    good(h, c); await until(() => !app.waking && !app.units.busy, 20000, 'identified again');
     // records of 11 bytes, a busy unit, one bus alone, a strange answer
     const rec = (locs, size, f) => { const out = []; for (let i = 0; i < 26; i++) { const q = i < locs.length ? [locs[i], 1, 2, 3, 50, 0].concat(f(i)) : [0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]; while (q.length < size) q.push(3); out.push.apply(out, q); } return out; };
     let busy = 2; c.hook = (a, s, d) => (a === 0x40 && s === 0x22 && d[0] === 0xDA && d[1] === 0x5F ? (busy-- > 0 ? [0x7F, 0x22, 0x21] : [0x62, 0xDA, 0x5F].concat(rec([1, 2, 3], 11, (i) => [i === 0 ? 1 : 0, i === 1 ? 1 : 0, 0, i === 1 ? 1 : 0]))) : a === 0x40 && s === 0x22 && d[0] === 0xE3 && d[1] === 0xD1 ? [0x7F, 0x22, 0x31] : undefined);

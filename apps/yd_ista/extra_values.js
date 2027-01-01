@@ -1,7 +1,8 @@
 'use strict';
 // Values of the units Live Data has no catalogue for, in its entry format, from the other apps' own identifiers.
 // f.min / f.max: outside = no data. exact: a reply of another length is another layout, not shown.
-const Z = require('./zf8hp/catalog');
+// The larger tables, from the units' descriptions, are in values_*.js (value_tables.js): each only for the types it was checked for.
+const Z = require('./zf8hp/catalog'), TABLES = require('./value_tables');
 const f = (n, t, at, k, u, x) => Object.assign({ n, t, at }, k !== 1 ? { k } : {}, u ? { u } : {}, x);
 const e = (id, d, fields, x) => Object.assign({ sid: 0x22, id: parseInt(id, 16), a: '', d, f: fields }, x);
 const set = (o) => { Object.keys(o).forEach((k) => { o[k] = e(k, o[k][0], o[k].slice(1).filter(Array.isArray).map((a) => f.apply(null, a))); }); return o; };
@@ -32,14 +33,20 @@ const UNITS = [
     }), groups: [{ group: 'High-voltage battery', items: [{ name: 'State of charge', c: ['DDBC'], u: '%', d: 1, proven: 1 }, { name: 'Pack voltage', c: ['DDB4'], u: 'V', d: 1, proven: 1 }, { name: 'Pack current', c: ['DD69'], u: 'A', d: 1, proven: 1 },
         { name: 'Cell temperature, lowest', c: ['DDC0/0'], u: '°C', d: 1 }, { name: 'Cell temperature, highest', c: ['DDC0/1'], u: '°C', d: 1 }] }] },
 ];
-const of = (addr, index) => UNITS.find((u) => u.addr === addr && (!u.index || u.index.indexOf(index) >= 0)) || null;
+/** all there is for a unit of this type: { entries, enums, groups }, or null */
+function of(addr, index) {
+    const all = UNITS.concat(TABLES.units).filter((u) => u.addr === addr && (!u.index || u.index.indexOf(index) >= 0));
+    if (all.length < 2) return all[0] || null;
+    return { addr, entries: Object.assign.apply(null, [{}].concat(all.map((u) => u.entries))), enums: Object.assign.apply(null, [{}].concat(all.map((u) => u.enums))), groups: all.reduce((a, u) => a.concat(u.groups), []) };
+}
 const DEMO = { '18:DA2E': [7, 3], '18:DA2A': [0x06, 0x90, 0x05, 0x00] };
 const SPAN = { '°C': [72, 96], rpm: [820, 3100], Nm: [20, 180], V: [348, 356], A: [-40, 60], '%': [58, 64], min: [78000, 78000] }, BYTES = { u8: 1, s8: 1, u16: 2, s16: 2, u32: 4, s32: 4 };
 /** made-up data for a field list: raw = (v - o) / k, held to what the field can carry */
 function demo(addr, index, id, sid) {
     const x = sid === 0x22 && of(addr, index), key = id.toString(16).toUpperCase(), en = x && x.entries[key];
     if (!en) return null;
-    if (DEMO[addr.toString(16) + ':' + key]) return [0x62, id >> 8, id & 255].concat(DEMO[addr.toString(16) + ':' + key]);
+    const own = DEMO[addr.toString(16) + ':' + key] || TABLES.demo[addr.toString(16) + ':' + key];
+    if (own) return [0x62, id >> 8, id & 255].concat(own);
     const out = new Array(en.f.reduce((m, q) => Math.max(m, q.at + BYTES[q.t]), 0)).fill(0);
     en.f.forEach((q, i) => {
         const r = SPAN[q.u] || [0, 0], v = r[0] + (r[1] - r[0]) * (0.5 + 0.5 * Math.sin(Date.now() / 1000 * 6.283 / (20 + i * 3))), n = BYTES[q.t], top = Math.pow(256, n), s = q.t[0] === 's';
