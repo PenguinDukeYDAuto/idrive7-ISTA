@@ -170,7 +170,7 @@ class Cbs {
 
     /* ---------- the list ---------- */
     /**
-     * [{ id, unit, rec, copies, avail, count, way, wayFrom, date, dateFrom, over, colour, carName, state }]
+     * [{ id, unit, rec, copies, avail, count, est (the availability is an estimate), way, wayFrom, date, dateFrom, over, colour, carName, state }]
      * listed: the car's own list is known. state: 'ok' | 'none' (no source has it) | 'wait' (not known yet, or not readable). From: 'car' (its own text) | 'rec'.
      */
     items() {
@@ -187,6 +187,8 @@ class Cbs {
             const it = { id, unit: UNITS.find((u) => u.addr === (rec ? rec.addr : own)).name, rec, copies: recs.filter((r) => r.id === id && r !== rec).map((r) => UNITS.find((u) => u.addr === r.addr).name) };
             it.avail = rec ? rec.avail : null; it.count = rec ? rec.count : null;
             it.way = (h && h.way) || (rec && rec.left != null ? (rec.unit === 'days' ? tr('svc.days', rec.left) : grouped(rec.left) + ' ' + rec.unit) : null);
+            // pads without an availability of their own: worked out from the distances
+            if (rec && rec.avail == null && RESET[id] && RESET[id].pads) { const p = this.app.svc.pads.get(id === 0x06); if (p.state === 'ok' && p.est) { it.avail = p.n; it.est = true; } }
             it.wayFrom = h && h.way ? 'car' : 'rec';
             it.date = (h && h.date) || (rec && rec.date) || null; it.dateFrom = h && h.date ? 'car' : 'rec';
             it.over = { way: /^[-\u2212\u2013]/.test(it.way || ''), date: overdue(it.date) };

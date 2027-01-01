@@ -13,6 +13,7 @@ const { FlapAuto } = require('./svc_flapauto');
 const { XDrive } = require('./svc_xdrive');
 const { Ambient } = require('./svc_ambient');
 const { Headlamp } = require('./svc_headlamp');
+const { Pads } = require('./svc_pads');
 const { ServicePage } = require('./page_service');
 
 const DME = 0x12, TAG = 'batt';
@@ -126,9 +127,9 @@ class Battery {
 
 module.exports = {
     services(app) {
-        const cbs = app.svc.cbs = new Cbs(app, DEMO.list), act = app.svc.act = new Activation(app), batt = app.svc.batt = new Battery(app), hold = app.svc.hold = new FlapHold(app), xdrive = app.svc.xdrive = new XDrive(app), ambient = app.svc.ambient = new Ambient(app), head = app.svc.head = new Headlamp(app);
+        const cbs = app.svc.cbs = new Cbs(app, DEMO.list), act = app.svc.act = new Activation(app), batt = app.svc.batt = new Battery(app), hold = app.svc.hold = new FlapHold(app), xdrive = app.svc.xdrive = new XDrive(app), ambient = app.svc.ambient = new Ambient(app), head = app.svc.head = new Headlamp(app), pads = app.svc.pads = new Pads(app);
         app.svc.auto = new FlapAuto(app);
-        app.onLink.push(() => { act.stop('link'); hold.end('link'); ambient.stop('link'); head.stop('link'); [cbs, act, batt, xdrive, ambient, head].forEach((s) => s.forget()); });
+        app.onLink.push(() => { act.stop('link'); hold.end('link'); ambient.stop('link'); head.stop('link'); [cbs, act, batt, xdrive, ambient, head, pads].forEach((s) => s.forget()); });
     },
     create(app) { app.svcPage = new ServicePage(app); app.shell.add('service', app.svcPage, () => ({ label: tr('tab.service') })); },
     /** the flap stays held while the app is only hidden: it is meant for driving, with the map on the screen */

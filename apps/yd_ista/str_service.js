@@ -10,7 +10,7 @@ add({
 
     /* ---------- service items ---------- */
     'svc.c.item': ['保养项目', 'Service item'], 'svc.c.avail': ['可用度', 'Available'], 'svc.c.way': ['剩余里程', 'Distance left'], 'svc.c.date': ['下次日期', 'Next date'], 'svc.c.count': ['次数', 'Count'], 'svc.c.unit': ['模块', 'Unit'],
-    'svc.c.none': ['本车没有这一项', 'Not on this car'], 'svc.c.later': ['该项目的记录保存在 {0}，读到后自动显示。', 'The {0} unit keeps this record; it appears once it can be read.'], 'svc.c.noRec': ['没有记录', 'No record'], 'svc.c.noAvail': ['没有可用度数值', 'No availability value'], 'svc.c.pct': ['% 可用度', '% available'], 'svc.c.other': ['保养项目 0x{0}', 'Item 0x{0}'],
+    'svc.c.none': ['本车没有这一项', 'Not on this car'], 'svc.c.later': ['该项目的记录保存在 {0}，读到后自动显示。', 'The {0} unit keeps this record; it appears once it can be read.'], 'svc.c.noRec': ['没有记录', 'No record'], 'svc.c.noAvail': ['没有可用度数值', 'No availability value'], 'svc.c.pct': ['% 可用度', '% available'], 'svc.c.pctEst': ['% 可用度（估算）', '% available (estimate)'], 'svc.c.other': ['保养项目 0x{0}', 'Item 0x{0}'],
     'svc.i.1': ['发动机机油', 'Engine oil'], 'svc.i.2': ['前制动摩擦片', 'Front brake pads'], 'svc.i.3': ['制动液', 'Brake fluid'], 'svc.i.4': ['微尘滤清器', 'Microfilter'], 'svc.i.6': ['后制动摩擦片', 'Rear brake pads'],
     'svc.i.7': ['颗粒过滤器', 'Particulate filter'], 'svc.i.9': ['变速箱油', 'Gearbox oil'], 'svc.i.10': ['火花塞 / 预热塞', 'Spark / glow plugs'], 'svc.i.13': ['氮氧化物还原剂', 'NOx additive'], 'svc.i.16': ['火花塞', 'Spark plugs'],
     'svc.i.17': ['目视检查', 'Visual inspection'], 'svc.i.18': ['冷却液', 'Coolant'], 'svc.i.20': ['交车检查', 'Delivery inspection'], 'svc.i.21': ['磨合检查', 'Running-in check'], 'svc.i.32': ['法定车辆检测', 'Statutory inspection'],

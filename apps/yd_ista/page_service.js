@@ -56,7 +56,7 @@ class ServicePage extends Page {
     enter(sub) {
         const s = this.app.svc;
         if (this.views[sub]) this.views[sub].enter();
-        if (sub === 'cbs') s.cbs.enter();
+        if (sub === 'cbs') { s.cbs.enter(); s.pads.enter(); }
         if (sub === 'batt') s.batt.enter();
         if (sub === 'act') { s.act.probe(); this.timer = setInterval(() => s.act.probe(), 1000); }
     }
@@ -64,7 +64,7 @@ class ServicePage extends Page {
         const s = this.app.svc;
         clearInterval(this.timer); this.timer = null;
         Object.keys(this.views).forEach((k) => this.views[k].leave());
-        s.act.stop('leave'); s.act.leave(); s.cbs.leave(); s.batt.leave();
+        s.act.stop('leave'); s.act.leave(); s.cbs.leave(); s.pads.leave(); s.batt.leave();
     }
     press(sub, i) {
         if (this.views[sub]) this.views[sub].press(i);
@@ -132,7 +132,7 @@ class ServicePage extends Page {
             if (it.state !== 'ok') return k === 2 ? (it.state === 'none' ? tr(it.listed ? 'svc.c.none' : 'svc.c.noRec') : this._trouble(it)) : null;
             switch (k) {
                 case 1: return { bar: it.avail };
-                case 3: return it.avail == null ? { t: '—', bold: false } : it.avail + '%';
+                case 3: return it.avail == null ? { t: '—', bold: false } : it.avail + '%' + (it.est ? '*' : '');
                 case 4: return { t: it.way == null ? '—' : it.way, tail: it.way != null && it.wayFrom === 'rec' ? '*' : null, color: it.over.way ? C.red : C.text };
                 case 5: return { t: star(it.date, it.dateFrom), color: it.over.date ? C.red : C.text };
                 case 6: return it.count == null ? '—' : it.count;
@@ -149,7 +149,7 @@ class ServicePage extends Page {
             return;
         }
         if (it.avail == null) U.text(cv, tr('svc.c.noAvail'), x, D.y + 118, 36, C.amberText);
-        else U.big(cv, x, D.y + 126, it.avail, tr('svc.c.pct'), { size: 80, unitSize: 36, color: it.avail === 0 ? C.red : C.text });
+        else U.big(cv, x, D.y + 126, it.avail, tr(it.est ? 'svc.c.pctEst' : 'svc.c.pct'), { size: 80, unitSize: 36, color: it.avail === 0 ? C.red : C.text });
         const r = cbs.reset(it.id), rec = it.rec;
         const every = rec && [rec.everyKm && grouped(rec.everyKm) + ' km', rec.everyMonths && tr('svc.months', rec.everyMonths)].filter(Boolean).join(' / ');
         const rows = [['svc.k.car', it.colour ? tr('svc.color.' + it.colour) : '—'], ['svc.k.every', every ? every + '*' : '—'], ['svc.k.status', rec ? tr(rec.status < 5 ? 'svc.st.' + rec.status : 'svc.st.x') + '*' : '—'],

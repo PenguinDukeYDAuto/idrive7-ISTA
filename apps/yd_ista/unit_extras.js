@@ -73,7 +73,18 @@ function oilWindow(app) {
     };
 }
 
+/** what is left of the brake pads, in per cent: the first thing on the brake unit's page */
+function padsLeft(app) {
+    const P = app.svc.pads;
+    const row = (id, key, rear) => ({
+        id: 'x:' + id, group: 'Brake pads', first: true, name: () => tr('u.x.' + key), u: '%', d: 0, get: () => P.get(rear),
+        get source() { return P.get(rear).est ? 'D272' : '1001'; }, get basis() { return P.get(rear).est ? 'u.b.est' : 'u.b.table'; },
+    });
+    return { stale: 150000, items: [row('padF', 'padF', false), row('padR', 'padR', true)], start() { P.enter(); }, stop() { P.leave(); }, note: () => '' };
+}
+
 function extras(app, addr) {
+    if (addr === 0x29 && app.svc.pads.known) return padsLeft(app);
     if (addr === 0x60) return cluster(app);
     if (addr === 0x19) return transferCase(app);
     if (addr === 0x18 && app.svc.gearbox.variant) return oilWindow(app);

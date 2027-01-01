@@ -50,8 +50,9 @@ class ValuesView extends View {
     refresh() {
         const by = {}, groups = [], u = this.app.values.units[this.unit];
         const put = (key, item) => { if (!by[key]) groups.push(by[key] = { key, items: [] }); by[key].items.push(item); };
+        if (this.ex) this.ex.items.filter((x) => x.first).forEach((x) => put(x.group, x));
         this.app.values.list(this.unit, true).forEach((v) => { if (v.group !== 'Identification' && (!this.o.only || v.group === this.o.only)) put(v.group, v); });
-        if (this.ex) this.ex.items.forEach((x) => put(x.group, x));
+        if (this.ex) this.ex.items.filter((x) => !x.first).forEach((x) => put(x.group, x));
         // what the unit has already refused as missing goes to the end of its group; the order then stands while the page is shown
         const gone = (v) => (!v.get && u && this.raw(v).state === 'absent' ? 1 : 0);
         groups.forEach((g) => { g.items = g.items.map((v, i) => [gone(v), i, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]); });

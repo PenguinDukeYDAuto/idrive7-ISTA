@@ -273,6 +273,32 @@ async function owners(c, h) {
     assert(!h.logs.some((l) => /^error/.test(l)), h.logs.filter((l) => /^error/.test(l)).join('\n'));
     h.stop();
 }
+/** what is left of the brake pads: the unit's own per cent, else an estimate that says so, else nothing invented */
+async function padsLeft(c, h) {
+    const { settled } = await ready(c, h), P = h.app.svc.pads, { distances, estimate } = require(path.join(h.js, 'svc_pads.js')), RANGE = 'de.bmw.infotainment.KombiIF';
+    const axis = (id, change, left) => [id, 0, 0, change >> 8, change & 255, 0, 0, 0, 0, 0, 0, 0, left >> 16, (left >> 8) & 255, left & 255].concat(new Array(16).fill(0));
+    const both = (a, b) => [0x62, 0xD2, 0x72].concat(a, b), d = distances(both(axis(2, 200, 30000), axis(6, 0xFFFF, 5000)));
+    assert.deepStrictEqual(d, [{ change: 20000, left: 30000 }, { change: null, left: 5000 }]); assert.strictEqual(distances([0x62, 0xD2, 0x72, 1, 2]), null);
+    assert.deepStrictEqual([estimate(d[0], 30000), estimate(d[0], 20000), estimate(d[0], 19000), estimate(d[1], 30000), estimate(d[0], null), estimate({ change: 0, left: 0 }, 50000), estimate({ change: 0, left: 0 }, 0)], [75, 100, null, null, null, 0, null]);
+    const rec = (f, r) => [0x62, 0x10, 0x01].concat([[2, f], [6, r]].reduce((a, q) => a.concat([q[0], 0x80, 0, 0x0F, 1, q[1], 0, 0, 0, 0, 0, 0]), []));
+    const car = (f, r, dist) => (a, s, q) => (a !== 0x29 || s !== 0x22 ? undefined : q[0] === 0x10 && q[1] === 0x01 ? rec(f, r) : q[0] === 0xD2 ? dist : undefined);
+    const seen = (v) => (v.state === 'ok' ? v.n + (v.est ? ' est' : '') : v.state), now = () => [seen(P.get(false)), seen(P.get(true))];
+    const look = async (ms) => { P.forget(); h.app.svc.cbs.forget(); h.shell.open('service', 'cal'); h.shell.open('dsc', 'values'); await h.wait(ms); };
+    await settled();
+    c.hook = car(63, 0, null); c.clear(); await look(1200); assert.deepStrictEqual(now(), ['63', '0']); assert(h.has(/^63$/) && h.has(/前制动片剩余/)); assert(!P.src.D272 && !(c.watch[RANGE] || []).length, 'neither distances nor mileage asked for');
+    // no per cent in the record (a wear sensor alone): from the distances and the mileage
+    c.hook = car(0xFD, 40, both(axis(2, 200, 30000), axis(6, 200, 5000))); await look(1200); assert.deepStrictEqual(now(), ['unread', '40'], 'the mileage has not come yet');
+    c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(200); assert.deepStrictEqual(now(), ['75 est', '40']); assert(h.has(/由剩余里程估算/));
+    h.shell.open('service', 'cbs'); await h.wait(1500); const f = h.app.svc.cbs.items().find((x) => x.id === 2), r = h.app.svc.cbs.items().find((x) => x.id === 6); assert.deepStrictEqual([f.avail, f.est, r.avail, r.est], [75, true, 40, undefined]); assert(h.has(/^75%\*$/));
+    h.shell.open('service', 'cal'); await h.wait(100); assert.strictEqual((c.watch[RANGE] || []).length, 0, 'the mileage is let go with the page'); c.clear(); await h.wait(700); assert(!c.log.some((x) => /^22 (10 01|D2 72)/.test(x.s)), 'nothing read once the page is left');
+    // neither: said so, no number
+    c.hook = car(0xFD, 0xFD, [0x7F, 0x22, 0x31]); await look(1500); c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(300); assert.deepStrictEqual(now(), ['refused', 'refused']);
+    c.hook = car(0xFD, 0xFD, both(axis(2, 400, 30000), axis(6, 0xFFFF, 5000))); await look(1500); c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(300); assert.deepStrictEqual(now(), ['bad', 'bad'], 'distances that do not fit together');
+    // a type whose records were not checked
+    const u = h.app.units.get(0x29), t = u.type; u.type = 'IB_I20'; c.clear(); P.forget(); await h.wait(600); assert(!P.known && !c.log.some((x) => /^22 (10 01|D2 72)/.test(x.s))); u.type = t;
+    assert(!h.logs.some((l) => /^error/.test(l)), h.logs.filter((l) => /^error/.test(l)).join('\n'));
+    ok('brake pads in per cent'); h.stop();
+}
 async function parts(c, h, which) {
     const { act, it, settled } = await ready(c, h), again = setInterval(c.repeat, 2000);          // (speed and rpm go on being sent)
     h.shell.open('service', 'act'); await settled(); await h.wait(600);
@@ -454,9 +480,9 @@ async function noLink(h) {
     texts();
     const allow = { allowWrites: true }, demo = await start({ demo: 'on', settings: allow }), c = standIn(), real = await start({ demo: 'off', signals: c.signals, settings: allow });
     const c2 = standIn(), other = await start({ demo: 'off', signals: c2.signals, settings: Object.assign({}, allow) }), none = await start({ demo: 'off', settings: Object.assign({}, allow) }), c3 = standIn(), third = await start({ demo: 'off', signals: c3.signals, settings: Object.assign({}, allow) });
-    const more = [standIn(), standIn(), standIn()], cars = []; for (const q of more) cars.push(await start({ demo: 'off', signals: q.signals, settings: Object.assign({}, allow) }));
+    const more = [standIn(), standIn(), standIn(), standIn()], cars = []; for (const q of more) cars.push(await start({ demo: 'off', signals: q.signals, settings: Object.assign({}, allow) }));
     parsing(real.js); latin(real.js);
-    await Promise.all([pages(demo, 'zh').then(() => { demo.set('allowWrites', true); return pages(demo, 'en'); }).then(() => demo.stop()), realCar(c, real), edges(c2, other), together(c3, third), noLink(none), owners(more[0], cars[0]), parts(more[1], cars[1], 'mil'), parts(more[2], cars[2], 'mirrors')]);
+    await Promise.all([pages(demo, 'zh').then(() => { demo.set('allowWrites', true); return pages(demo, 'en'); }).then(() => demo.stop()), realCar(c, real), edges(c2, other), together(c3, third), noLink(none), owners(more[0], cars[0]), parts(more[1], cars[1], 'mil'), parts(more[2], cars[2], 'mirrors'), padsLeft(more[3], cars[3])]);
     console.log('test_ista_service: ' + n + ' groups passed');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

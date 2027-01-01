@@ -91,7 +91,7 @@ class ReportView {
     _service() {
         const P = this.app.svcPage, items = this.app.svc.cbs.items().filter((i) => i.state !== 'none');
         if (!items.some((i) => i.state === 'ok')) return [tr('rp.s.cbs'), tr('rp.no')];
-        return [tr('rp.s.cbs')].concat(items.map((i) => '· ' + [P._name(i)].concat(i.state !== 'ok' ? [tr('rp.no')] : [], i.over.way || i.over.date ? [tr('rp.due')] : [], i.avail == null ? [] : [tr('rp.avail', i.avail)], i.way ? [i.way] : [], i.date ? [i.date] : []).join(S.lang === 'zh' ? '，' : ', ')));
+        return [tr('rp.s.cbs')].concat(items.map((i) => '· ' + [P._name(i)].concat(i.state !== 'ok' ? [tr('rp.no')] : [], i.over.way || i.over.date ? [tr('rp.due')] : [], i.avail == null ? [] : [tr(i.est ? 'rp.availEst' : 'rp.avail', i.avail)], i.way ? [i.way] : [], i.date ? [i.date] : []).join(S.lang === 'zh' ? '，' : ', ')));
     }
 
     /* ---------- drawing ---------- */

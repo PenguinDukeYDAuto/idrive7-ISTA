@@ -22,6 +22,7 @@ S.add({
     'u.v.id': ['标识符', 'Identifier'], 'u.v.basis': ['依据', 'Basis'], 'u.v.held': ['已冻结 {0}', 'held {0}'], 'u.v.hold': ['冻结', 'Hold'], 'u.v.go': ['继续测量', 'Go on'], 'u.v.expand': ['展开', 'Open'], 'u.v.collapse': ['收起', 'Close'],
     'u.v.more': ['... 共 {0} 项', '... {0} in all'], 'u.v.notrend': ['状态值，没有曲线', 'a state, no trend'], 'u.v.nodata': ['尚无数据', 'no data yet'], 'u.v.nounit': ['单位未知', 'unknown'],
     'u.b.proven': ['已在实车上验证', 'verified on a car'], 'u.b.obd': ['OBD 标准 (SAE J1979)', 'OBD standard (SAE J1979)'], 'u.b.table': ['控制单元描述文件，未经实车验证', 'unit description, not verified on a car'], 'u.b.iso': ['UDS 标准 (ISO 14229)', 'UDS standard (ISO 14229)'],
+    'u.b.est': ['由剩余里程估算，不是控制单元的数值', 'estimated from the distances'], 'u.x.padF': ['前制动片剩余', 'Front pads left'], 'u.x.padR': ['后制动片剩余', 'Rear pads left'],
     'u.b.bus': ['车辆总线信号', 'signal of the car\'s bus'], 'u.b.window': ['控制单元描述文件，长度已核对', 'unit description, length checked'],
     'u.v.none': ['没有可用的测量值', 'No measured values'], 'u.v.none.text': ['没有适用于该控制单元型号的数据表，不显示未经证实的数值。', 'There is no table for this type of unit; numbers without proof are not shown.'],
     'u.egs.none.text': ['变速箱型号 {0} 没有经过核对的数据表。测量值、离合器匹配值、换挡特性和温度历史只对 GSZFBCE（0F25D0）和 GSZFBHY1（0F21E0）开放。', 'There is no checked table for the gearbox type {0}. Values, clutch adaptations, shift maps and temperature history are open for GSZFBCE (0F25D0) and GSZFBHY1 (0F21E0) only.'],
