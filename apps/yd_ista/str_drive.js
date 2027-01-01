@@ -1,0 +1,36 @@
+'use strict';
+/** Texts of the plausibility checks (pl.*) and the test drives (rd.*): [Chinese, English]. */
+require('./strings').add({
+    'pl.tab': ['合理性检查', 'Plausibility'], 'pl.check': ['检查项目', 'Check'], 'pl.now': ['当前情况', 'Now'], 'pl.state': ['结果', 'Result'], 'pl.found': ['发现的异常', 'Found so far'], 'pl.found.none': ['到目前为止没有发现异常。', 'Nothing found so far.'],
+    'pl.OK': ['一致', 'OK'], 'pl.ODD': ['矛盾', 'Odd'], 'pl.LATE': ['迟到', 'Late'], 'pl.NO DATA': ['尚未检查', 'Not yet'],
+    'pl.c.gear': ['转速与车速', 'Rpm and speed'], 'pl.c.temps': ['机油与冷却液温度', 'Oil and coolant'], 'pl.c.gspeed': ['加速度与车速变化', 'G and speed change'], 'pl.c.outside': ['车外温度', 'Outside temperature'], 'pl.c.late': ['信号是否准时', 'Signals on time'],
+    'pl.t.gear': ['每个挡位的转速与车速之比是固定的。先学习挡位，然后检查是否对得上。', 'In each gear rpm and speed keep one ratio. The gears are learned first, then compared.'],
+    'pl.t.temps': ['热车后机油温度应接近冷却液温度，两者都不应突然跳变。', 'Once warm the oil is about as hot as the coolant, and neither jumps.'],
+    'pl.t.gspeed': ['车身加速度应与车速的变化一致。陡坡也会造成偏差。', 'The measured g has to match the change of speed. A steep hill makes a difference too.'],
+    'pl.t.outside': ['车外温度变化很慢，突然跳变可能是传感器或线路接触不良。', 'The outside temperature changes slowly. A jump may be the sensor or its wiring.'],
+    'pl.t.late': ['行驶中转速、车速和加速度每秒发送多次，长时间没有更新可能是通信有问题。', 'While driving rpm, speed and g come many times a second. A long silence may be the bus.'],
+    'pl.a.gear': ['可能是离合器或变矩器打滑，或转速、车速信号有误。', 'Perhaps a slipping clutch or converter, or a wrong rpm or speed signal.'], 'pl.a.temps': ['可能是机油或冷却液温度传感器，或其线路。', 'Perhaps the oil or coolant sensor, or its wiring.'],
+    'pl.a.gspeed': ['检查轮速传感器和加速度传感器；上下陡坡时可以忽略。', 'Check wheel speed and acceleration sensors; on steep hills it means nothing.'], 'pl.a.outside': ['检查车外温度传感器及其插头。', 'Check the outside temperature sensor and its plug.'], 'pl.a.late': ['检查相关控制单元的供电和总线连接。', 'Check supply and bus connection of the unit concerned.'],
+    'pl.note': ['只显示信号之间是否矛盾，不能确定是哪个传感器有故障。', 'Shows that signals disagree, not which sensor is wrong.'], 'pl.hint': ['行驶中由乘客查看。只接收车辆自己发送的数据。', 'For the passenger while driving. Only what the car sends by itself.'],
+    'pl.r.wait': ['等待车辆数据', 'Waiting for the car'], 'pl.r.learn': ['正在学习挡位，已学会 {0} 个，至少需要 2 个', 'Learning the gears: {0} of at least 2'], 'pl.r.learned': ['已学会 {0} 个挡位，30 km/h 以上检查', '{0} gears learned, checked above 30 km/h'], 'pl.r.ongear': ['符合第 {0} 个已学挡位', 'On learned gear {0}'], 'pl.r.shift': ['正在换挡', 'Shifting'],
+    'pl.r.nogear': ['对不上任何挡位，已持续 {1} 秒', 'On no gear for {1} s'], 'pl.r.waittemp': ['等待机油和冷却液温度', 'Waiting for oil and coolant'], 'pl.r.oiljump': ['机油温度在 {1} 秒内跳变 {0} °C', 'Oil jumped {0} °C in {1} s'], 'pl.r.coljump': ['冷却液温度在 {1} 秒内跳变 {0} °C', 'Coolant jumped {0} °C in {1} s'],
+    'pl.r.oillow': ['机油 {0} °C，比冷却液低 {1} °C', 'Oil {0} °C, {1} °C under the coolant'], 'pl.r.warming': ['冷却液达到 80 °C 满 10 分钟后比较，已 {0} 分钟', 'Compared after 10 min at 80 °C, {0} so far'], 'pl.r.temps': ['机油 {0} °C，冷却液 {1} °C', 'Oil {0} °C, coolant {1} °C'],
+    'pl.r.waitg': ['等待加速度数据', 'Waiting for g'], 'pl.r.g20': ['20 km/h 以上检查', 'Checked above 20 km/h'], 'pl.r.gbad': ['连续三次不符：传感器 {0} g，按车速 {1} g', 'Three times apart: sent {0} g, speed says {1} g'], 'pl.r.newgear': ['这个挡位还在学习，暂不判断', 'This gear is still being learned'], 'pl.r.unheard': ['还没有收到：{0}', 'Not heard yet: {0}'], 'pl.r.gok': ['传感器 {0} g，按车速计算 {1} g', 'Sent {0} g, speed says {1} g'],
+    'pl.r.waitout': ['等待车外温度', 'Waiting for the temperature'], 'pl.r.outjump': ['{2} 秒内从 {0} 跳到 {1} °C', 'From {0} to {1} °C in {2} s'], 'pl.r.outok': ['{0} °C，没有跳变', '{0} °C, no jumps'], 'pl.r.drive': ['行驶中检查', 'Checked while driving'], 'pl.r.ontime': ['转速、车速和加速度均准时', 'Rpm, speed and g on time'],
+    'pl.r.quiet': ['{0}已 {1} 秒没有更新', '{0}: quiet for {1} s'], 'pl.n.rpm': ['转速', 'rpm'], 'pl.n.speed': ['车速', 'speed'], 'pl.n.g': ['加速度', 'g'],
+    'pl.l.ratio': ['转速 / 车速', 'rpm per km/h'], 'pl.l.oil': ['机油', 'Oil'], 'pl.l.coolant': ['冷却液', 'Coolant'], 'pl.l.sent': ['传感器', 'Sent'], 'pl.l.calc': ['按车速计算', 'From the speed'], 'pl.l.outside': ['车外温度', 'Outside'], 'pl.l.gap': ['距上次更新', 'Since the last one'], 'pl.sec': ['{0} 秒', '{0} s'],
+    'pl.clear': ['清除记录', 'Clear'], 'pl.clear.head': ['清除异常记录和已学挡位？', 'Forget what was found and learned?'], 'pl.clear.text': ['更换变速箱、差速器或轮胎尺寸后，挡位需要重新学习。', 'After another gearbox, differential or tyre size the gears have to be learned again.'], 'h.pl.clear': ['清除记录', 'clear'],
+
+    /* ---------- test drives ---------- */
+    'rd.tab': ['路试', 'Road test'], 'rd.item': ['项目', 'Test'], 'rd.last': ['最近', 'Last'], 'rd.best': ['最好', 'Best'], 'rd.base': ['维修前', 'Before'], 'rd.diff': ['变化', 'Change'],
+    'rd.k.a100': ['0 - 100 km/h', '0 - 100 km/h'], 'rd.k.a200': ['0 - 200 km/h', '0 - 200 km/h'], 'rd.k.r80': ['80 - 120 km/h', '80 - 120 km/h'], 'rd.k.r100': ['100 - 200 km/h', '100 - 200 km/h'], 'rd.k.b100': ['制动 100 - 0 km/h', 'Braking 100 - 0 km/h'], 'rd.k.power': ['最大功率（估算）', 'Peak power (estimated)'], 'rd.k.torque': ['最大扭矩（估算）', 'Peak torque (estimated)'],
+    'rd.s.wait': ['停稳后自动就绪', 'Stand still to get ready'], 'rd.s.ready': ['就绪，起步后自动计时', 'Ready: timed from the start'], 'rd.s.run': ['正在测量', 'Measuring'], 'rd.s.roll': ['加速通过起点后自动计时', 'Accelerate through the start speed'],
+    'rd.s.arm': ['先加速到 103 km/h 以上', 'Get above 103 km/h first'], 'rd.s.brake': ['就绪，用力制动直到停稳', 'Ready: brake hard to a stop'], 'rd.s.pull': ['同一挡位全油门，拉升 1500 rpm 以上', 'Full throttle in one gear, 1500 rpm or more'], 'rd.s.short': ['转速范围不够，没有计入', 'Too few revs, not counted'],
+    'rd.live': ['车速 {0} km/h', 'Speed {0} km/h'], 'rd.oil': ['机油 {0} °C', 'Oil {0} °C'], 'rd.cold': ['机油未到 80 °C，先热车再全力加速。', 'Oil under 80 °C: warm up before full throttle.'], 'rd.hot': ['机油超过 130 °C，请缓慢行驶降温。', 'Oil over 130 °C: drive gently to cool down.'],
+    'rd.at': ['{0} 测量', 'Measured {0}'], 'rd.none': ['还没有结果', 'No result yet'], 'rd.safe': ['仅限封闭场地，由乘客操作屏幕。', 'Closed track only; the passenger works the screen.'],
+    'rd.est': ['按车重 {0} kg 估算，适合对比，不等于测功机结果。', 'Estimated for {0} kg: to compare, not a dyno figure.'], 'rd.l.last': ['最近', 'Last'], 'rd.l.base': ['维修前', 'Before'],
+    'rd.slope': ['坡度 {0} %', 'slope {0} %'], 'rd.why.kg': ['前后两次的车重设置不同，不能直接对比。', 'Another weight was set before: not comparable.'], 'rd.why.gear': ['前后两次的挡位不同，不能直接对比。', 'Another gear than before: not comparable.'], 'rd.why.slope': ['前后两次的坡度不同，不能直接对比。', 'Another slope than before: not comparable.'],
+    'rd.menu': ['记录', 'Records'], 'rd.menu.head': ['路试记录', 'Road test records'], 'rd.menu.t1': ['设为维修前：目前最好的结果作为对比基准，然后重新开始记录。', 'Before: the best results become the reference, and a new series begins.'], 'rd.menu.t2': ['修好后在同一路段、同一挡位再测。清空会删除全部结果。', 'Measure again on the same road, in the same gear. Delete removes everything.'], 'rd.setbase': ['设为维修前', 'Set as before'], 'rd.clear': ['清空', 'Delete'],
+    'rd.based': ['已设为维修前的对比基准', 'Kept as the reference'], 'rd.cleared': ['路试记录已清空', 'Records deleted'],
+    'eng.set.weight': ['路试车重', 'Road test weight'], 'eng.set.weight.t': ['含驾驶员和燃油的车重，用于估算功率和扭矩。前后两次测试保持相同，对比才有效。', 'With driver and fuel; for the power and torque estimates. Keep it the same for a fair comparison.'],
+});

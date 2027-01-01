@@ -1,0 +1,268 @@
+{
+  "id": "yd_ista",
+  "title": "ISTA",
+  "description": "Workshop-style diagnosis on the centre screen: control units, measured values, fault memory, service functions and engineering data in one app",
+  "texts": {
+    "zh-CN": {
+      "title": "ISTA 诊断",
+      "description": "仿原厂诊断软件的完整应用：控制单元总览、测量值、故障存储器、服务功能和工程数据"
+    }
+  },
+  "version": "0.1.3",
+  "vendor": "custom",
+  "loggingId": "OAA6",
+  "iconGlyph": "wrench",
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
+  "uses": {
+    "dtc_scanner": [
+      "plausibility.js",
+      "context.js",
+      "ignored.js",
+      "known_texts.js",
+      "demo.js",
+      "diagnostic-text.js",
+      "dtc_db.pack"
+    ],
+    "live_data": [
+      "std.js",
+      "useful.js",
+      "demo.js",
+      "builtin"
+    ],
+    "zf8hp": [
+      "catalog.js",
+      "egs.js",
+      "demo.js"
+    ],
+    "car_vitals": [
+      "tpms.js"
+    ],
+    "ambient_config": [
+      "lin.js"
+    ],
+    "live_adjustments": [
+      "auto.js"
+    ],
+    "draggy": [
+      "roll_timer.js",
+      "slope.js"
+    ],
+    "dyno": [
+      "physics.js"
+    ]
+  },
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "ignition state: service functions stay locked without it",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "engine speed and temperatures, 12 V charge",
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs",
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "vehicle speed: service functions stay locked without it",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "selector position",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "mileage, fuel level and range",
+      "statusRangeTankStatus": "rs"
+    },
+    "de.bmw.infotainment.checkcontrol.CheckControlMaster": {
+      "_optional": "which Check Control messages are active",
+      "basicList": "rs"
+    },
+    "de.bmw.infotainment.KombiInterface_2": {
+      "_optional": "service items and Check Control messages",
+      "cbsDataServiceList": "rs",
+      "ccList": "rs",
+      "newCCMessage": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "road test and plausibility: forward g",
+      "statusLongitudinalAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "plausibility: outside temperature",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the driving mode the exhaust flap can follow",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "ISTA",
+      "chrome": "app",
+      "buttons": [
+        [
+          "BTN_BACK",
+          "Back"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "on",
+          "Always"
+        ],
+        [
+          "off",
+          "Never"
+        ]
+      ]
+    },
+    {
+      "key": "uiLang",
+      "label": "Interface text",
+      "type": "choice",
+      "default": "zh",
+      "hidden": true,
+      "options": [
+        [
+          "zh",
+          "Chinese"
+        ],
+        [
+          "en",
+          "English"
+        ]
+      ]
+    },
+    {
+      "key": "allowWrites",
+      "label": "Service functions",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "history",
+      "label": "Incl. history faults",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "flapAuto",
+      "label": "Exhaust flap by itself",
+      "type": "choice",
+      "default": "off",
+      "hidden": true,
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "drive",
+          "Driving mode"
+        ],
+        [
+          "start",
+          "After every start"
+        ]
+      ]
+    },
+    {
+      "key": "roadWeight",
+      "label": "Road test weight",
+      "type": "number",
+      "unit": "kg",
+      "default": 1750,
+      "hidden": true,
+      "steps": [
+        1000,
+        1050,
+        1100,
+        1150,
+        1200,
+        1250,
+        1300,
+        1350,
+        1400,
+        1450,
+        1500,
+        1550,
+        1600,
+        1650,
+        1700,
+        1750,
+        1800,
+        1850,
+        1900,
+        1950,
+        2000,
+        2050,
+        2100,
+        2150,
+        2200,
+        2250,
+        2300,
+        2350,
+        2400,
+        2450,
+        2500,
+        2550,
+        2600,
+        2650,
+        2700,
+        2750,
+        2800,
+        2850,
+        2900,
+        2950,
+        3000,
+        3050,
+        3100,
+        3150,
+        3200,
+        3250,
+        3300,
+        3350,
+        3400,
+        3450,
+        3500
+      ]
+    }
+  ],
+  "autostart": true
+}

@@ -1,0 +1,21 @@
+# BMW's SDK: the head unit takes it from a BMW app that is already on it; never commit it
+oap-sdk
+# build output: packages contain the SDK
+dist/
+*.mgu
+*.tgz
+# keys, local files, what was read from a car
+*.pem
+*.key
+id_rsa*
+*.log
+*.pcap
+*.pcapng
+last_scan.json
+/captures/
+/work/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
