@@ -1,5 +1,8 @@
 'use strict';
-/** Main tab 服务功能: service items with their reset, component activation, calibrations, 12 V battery; flap and xDrive: page_switch.js, lamps: page_lights.js. */
+/**
+ * Main tab 服务功能: service items with their reset, component tests, 12 V battery; flap and xDrive: page_switch.js. The ambient
+ * and headlight tests (page_lights.js) are opened from the component tests. Only what this car can do is listed.
+ */
 const { C } = require('./theme');
 const U = require('./ui');
 const fonts = require('./kit/fonts');
@@ -11,11 +14,14 @@ const { writesOff } = require('./page_settings');
 const { FlapView, DriveView } = require('./page_switch');
 const { AmbientView, HeadView } = require('./page_lights');
 
-/** calibrations: none is offered yet, each says why and what a workshop does; to: the tab with what can be read */
-const CAL = [['battery', 'DME', 'batt'], ['epb', 'DSC'], ['steer', 'EPS'], ['egs', 'EGS'], ['throttle', 'DME'], ['mix', 'DME'], ['dpf', 'DME'], ['bleed', 'DSC']]
-    .map((c) => ({ id: c[0], unit: c[1], to: c[2] || null }));
+/** calibrations: none is offered yet, each says why and what a workshop does; to: the tab with what can be read. Shown only when the setting calPage says so. */
+const CAL = [['battery', 'batt'], ['epb'], ['steer'], ['egs'], ['throttle'], ['mix'], ['dpf'], ['bleed']].map((c) => ({ id: c[0], to: c[1] || null }));
 /** battery values: id, unit, decimals */
-const VALUES = [['soc', '%', 0], ['volt', 'V', 2], ['amp', 'A', 1], ['temp', '°C', 0], ['soh', '%', 0], ['cap', 'Ah', 0], ['capNew', 'Ah', 0], ['alt', 'A', 1], ['hist'], ['bands'], ['rest', 'mA', 0], ['changed', 'km', 0]].map((v) => ({ id: v[0], u: v[1] || '', d: v[2] }));
+const VALUES = [['soc', '%', 0], ['volt', 'V', 2], ['amp', 'A', 1], ['soh', '%', 0], ['rest', 'mA', 0], ['changed', 'km', 0], ['cap', 'Ah', 0], ['temp', '°C', 0], ['alt', 'A', 1], ['hist'], ['bands']].map((v) => ({ id: v[0], u: v[1] || '', d: v[2] }));
+/** tests with a page of their own, opened from the list */
+const MORE = [{ id: 'ambient', open: 'ambient' }, { id: 'head', open: 'head' }];
+/** a part in one of these states is not listed: the car has none, or its type was not checked */
+const HIDDEN = ['absent', 'type', 'closed'];
 const BANDS = ['0 - 40 %', '40 - 60 %', '60 - 70 %', '70 - 80 %', '80 - 90 %', '90 - 100 %'];
 const SPAN_MS = 120000;
 /** parts of a kind of their own: their texts go by the kind */
@@ -32,27 +38,36 @@ const pct = (n) => (n == null ? '—' : n + ' %');
 
 class ServicePage extends Page {
     constructor(app) { super(app); this.views = { flap: new FlapView(this), drive: new DriveView(this), ambient: new AmbientView(this), head: new HeadView(this) }; }
-    subs() { return [['cbs', 'svc.t.cbs'], ['act', 'svc.t.act'], ['flap', 'sw.t.flap'], ['drive', 'sw.t.drive'], ['ambient', 'lt.t.ambient'], ['head', 'lt.t.head'], ['cal', 'svc.t.cal'], ['batt', 'svc.t.batt']].map((s) => ({ id: s[0], label: tr(s[1]) })); }
+    subs() {
+        return [['cbs', 'svc.t.cbs'], ['act', 'svc.t.act'], ['flap', 'sw.t.flap'], ['drive', 'sw.t.drive'], ['batt', 'svc.t.batt']].concat(this.app.settings.get('calPage') === true ? [['cal', 'svc.t.cal']] : []).map((q) => ({ id: q[0], label: tr(q[1]) }))
+            .concat(MORE.map((m) => ({ id: m.id, label: tr('lt.t.' + m.id), under: 'act' })));
+    }
+    /** the rows of the component tests */
+    parts() { const act = this.app.svc.act; return MORE.concat(act.items.filter((it) => it.kind !== 'flap' && (HIDDEN.indexOf(act.state(it).key) < 0 || (act.active && act.run.item === it)))); }
     list(sub) {
         const l = this.at(sub);
         if (sub === 'cbs') return this._keep(l, this.app.svc.cbs.items());
+        if (sub === 'act') return this._keep(l, this.parts());
         if (this.views[sub]) return l.size(this.views[sub].n);
-        return l.size(sub === 'act' ? this.app.svc.act.items.length : sub === 'cal' ? CAL.length : VALUES.length);
+        return l.size(sub === 'cal' ? CAL.length : VALUES.length);
     }
     /** the selection stays on its item when a source that answers later puts others before it */
     _keep(l, items) {
-        const was = this.kept, at = was && was.i === l.sel ? items.findIndex((x) => x.id === was.id) : -1;
+        const was = l.kept, at = was && was.i === l.sel ? items.findIndex((x) => x.id === was.id) : -1;
         l.size(items.length);
         if (at >= 0 && at !== l.sel) l.select(at);
-        this.kept = { i: l.sel, id: items[l.sel].id };
+        l.kept = { i: l.sel, id: items[l.sel].id };
         return l;
     }
     hints(sub) {
         const v = this.views[sub], own = v && v.hint && v.hint();
+        if (MORE.some((m) => m.id === sub)) return (v.n > 1 ? [['k.turn', 'h.select']] : []).concat(own ? [['k.press', own]] : [], [['k.left', 'h.back'], ['k.up', 'h.tabs']]);
         if (v && v.hint) return (v.n > 1 ? [['k.turn', 'h.select']] : []).concat(own ? [['k.press', own]] : [], [['k.side', 'h.page'], ['k.up', 'h.tabs']]);
-        const press = sub === 'cal' ? (CAL[this.at('cal').sel].to ? [['k.press', 'h.open']] : []) : sub === 'batt' ? [] : [['k.press', 'h.run']];
+        const press = sub === 'cal' ? (CAL[this.at('cal').sel].to ? [['k.press', 'h.open']] : []) : sub === 'batt' ? [] : [['k.press', sub === 'act' && (this.parts()[this.at('act').sel] || {}).open ? 'h.open' : 'h.run']];
         return [['k.turn', 'h.select']].concat(press, [['k.side', 'h.page'], ['k.up', 'h.tabs']]);
     }
+    /** left of a test's own page is the list it was opened from */
+    tilt(sub, t) { if (t !== 'W' || !MORE.some((m) => m.id === sub)) return false; this.app.shell.open(this.id, 'act'); return true; }
     enter(sub) {
         const s = this.app.svc;
         if (this.views[sub]) this.views[sub].enter();
@@ -69,7 +84,7 @@ class ServicePage extends Page {
     press(sub, i) {
         if (this.views[sub]) this.views[sub].press(i);
         if (sub === 'cbs') this._pressItem(this.app.svc.cbs.items()[i]);
-        if (sub === 'act') this._pressPart(this.app.svc.act.items[i]);
+        if (sub === 'act') { const p = this.parts()[i]; if (p && p.open) this.app.shell.open(this.id, p.open); else if (p) this._pressPart(p); }
         if (sub === 'cal' && CAL[i].to) this.app.shell.open(this.id, CAL[i].to);
     }
     draw(cv, sub, hit) { if (this.views[sub]) this.views[sub].draw(cv, hit, this.list(sub), (i) => this.tap(sub, i)); else this['_' + sub](cv, hit, this.list(sub)); }
@@ -123,19 +138,17 @@ class ServicePage extends Page {
     }
     _cbs(cv, hit, l) {
         const cbs = this.app.svc.cbs, items = cbs.items(), star = (s, from) => (s == null ? '—' : from === 'rec' ? s + '*' : s);
-        const cols = [{ label: tr('svc.c.item'), x: 45, w: 285 }, { label: tr('svc.c.avail'), x: 339, w: 183 }, { label: '', x: 339, w: 700, color: C.off }, { label: '', x: 611, align: 'right', bold: true, size: 32 },
-            { label: tr('svc.c.way'), x: 807, align: 'right', w: 186 }, { label: tr('svc.c.date'), x: 843, w: 150 }, { label: tr('svc.c.count'), x: 1044, align: 'right' }, { label: tr('svc.c.unit'), x: 1083, size: 24, color: C.dim }];
+        const cols = [{ label: tr('svc.c.item'), x: 45, w: 330 }, { label: tr('svc.c.avail'), x: 400, w: 210 }, { label: '', x: 400, w: 700, color: C.off }, { label: '', x: 712, align: 'right', bold: true, size: 32 },
+            { label: tr('svc.c.way'), x: 950, align: 'right', w: 200 }, { label: tr('svc.c.date'), x: 1164, align: 'right', w: 190 }];
         U.table(cv, cols, l, (i, k) => {
             const it = items[i];
             if (k === 0) return this._name(it);
-            if (k === 7) return this._unit(it.unit);
             if (it.state !== 'ok') return k === 2 ? (it.state === 'none' ? tr(it.listed ? 'svc.c.none' : 'svc.c.noRec') : this._trouble(it)) : null;
             switch (k) {
                 case 1: return { bar: it.avail };
                 case 3: return it.avail == null ? { t: '—', bold: false } : it.avail + '%' + (it.est ? '*' : '');
                 case 4: return { t: it.way == null ? '—' : it.way, tail: it.way != null && it.wayFrom === 'rec' ? '*' : null, color: it.over.way ? C.red : C.text };
                 case 5: return { t: star(it.date, it.dateFrom), color: it.over.date ? C.red : C.text };
-                case 6: return it.count == null ? '—' : it.count;
                 default: return null;
             }
         }, { hit, onRow: (i) => this.tap('cbs', i), off: (i) => items[i].state === 'none' });
@@ -151,25 +164,14 @@ class ServicePage extends Page {
         if (it.avail == null) U.text(cv, tr('svc.c.noAvail'), x, D.y + 118, 36, C.amberText);
         else U.big(cv, x, D.y + 126, it.avail, tr(it.est ? 'svc.c.pctEst' : 'svc.c.pct'), { size: 80, unitSize: 36, color: it.avail === 0 ? C.red : C.text });
         const r = cbs.reset(it.id), rec = it.rec;
-        const every = rec && [rec.everyKm && grouped(rec.everyKm) + ' km', rec.everyMonths && tr('svc.months', rec.everyMonths)].filter(Boolean).join(' / ');
-        const rows = [['svc.k.car', it.colour ? tr('svc.color.' + it.colour) : '—'], ['svc.k.every', every ? every + '*' : '—'], ['svc.k.status', rec ? tr(rec.status < 5 ? 'svc.st.' + rec.status : 'svc.st.x') + '*' : '—'],
-            ['svc.k.source', rec ? tr('svc.src.main', this._unit(it.unit)) + (it.copies.length ? tr('svc.src.copy', it.copies.map((c) => this._unit(c)).join(' / ')) : '') : tr('svc.src.car')]];
-        const info = (y, n) => rows.slice(0, n).forEach((q, i) => { U.text(cv, tr(q[0]), x, y + i * 36, 24, C.dim); U.text(cv, U.cut(cv, q[1], 24, w - 130), x + 130, y + i * 36, 24); });
-        if (r.never) {
-            info(D.y + 176, 4);
-            cv.fillRect(x, D.y + 306, w, 1, '#C0C0C0');
-            U.para(cv, r.why, x, D.y + 344, 25, C.amberText, w, 35, 2);
-            U.text(cv, tr('svc.star'), x, D.y + D.h - 18, 22, C.dim);
-            return;
-        }
-        if (r.can) {
-            U.text(cv, tr('svc.d.' + it.id), x, D.y + 168, 26, C.dim);
-            U.steps(cv, x, D.y + 183, w, [1, it.id === 0x02 || it.id === 0x06 ? '2pads' : 2, 3, 4].map((n) => tr('svc.s.' + n)), 40);
-        } else U.para(cv, r.why, x, D.y + 176, 26, C.amberText, w, 38, 4);
-        U.button(cv, x, D.y + D.h - 90, w, 50, tr('svc.k.reset'), { primary: r.can, off: !r.can });
-        U.text(cv, tr(RESET[it.id].addr === 0x60 ? 'svc.k.proof' : 'svc.k.proofDoc'), x, D.y + D.h - 13, 22, C.dim);
-        // also while it is greyed: the press asks the cluster anew and says why not
-        hit(x, D.y + D.h - 90, w, 50, () => this.press('cbs', l.sel));
+        let y = D.y + 176;
+        if (r.can) y = U.para(cv, tr('svc.d.' + it.id), x, y, 27, C.text, w, 38, 2) + 10; else y = U.para(cv, r.why, x, y, 26, C.amberText, w, 38, 4) + 10;
+        [['svc.c.count', rec ? rec.count : null], ['svc.c.unit', rec ? this._unit(it.unit) : null]].forEach((q, i) => { if (q[1] != null) { U.text(cv, tr(q[0]), x, y + 14 + i * 38, 25, C.dim); U.text(cv, String(q[1]), x + w, y + 14 + i * 38, 26, C.text, { align: 'right' }); } });
+        if (r.never) { U.text(cv, tr('svc.star'), x, D.y + D.h - 18, 22, C.dim); return; }
+        U.para(cv, tr(RESET[it.id].addr === 0x60 ? 'svc.k.proof' : 'svc.k.proofDoc'), x, D.y + D.h - 106, 22, C.dim, w, 30, 1);
+        U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.k.reset'), { primary: r.can, off: !r.can });
+        // also while it is greyed: the press asks the unit anew and says why not
+        hit(x, D.y + D.h - 62, w, 52, () => this.press('cbs', l.sel));
     }
 
     /* ---------- component activation ---------- */
@@ -210,33 +212,37 @@ class ServicePage extends Page {
         return [left, kind === 'flap' ? tr('svc.a.cmd', word) : tr('svc.a.flashed', run.flashes)];
     }
     _act(cv, hit, l) {
-        const act = this.app.svc.act, items = act.items, going = (it) => act.active && act.run.item === it;
-        U.table(cv, [{ label: tr('svc.a.part'), x: 45, w: 780 }, { label: tr('svc.c.unit'), x: 861, size: 24, color: C.dim }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28 }], l, (i, k) => {
-            const it = items[i], s = act.state(it).key;
-            return k === 0 ? tr('svc.p.' + it.id) : k === 1 ? this._unit(it.unit) : { t: tr(going(it) ? 'svc.a.run' : STATE[s]), color: COLOUR[s] || C.dim };
-        }, { hit, onRow: (i) => this.tap('act', i), off: (i) => act.state(items[i]).key === 'absent' });
-        const it = items[l.sel], st = act.state(it), D = U.detail(cv, tr('svc.p.' + it.id)), x = D.x + 27, w = D.w - 54, can = this._startable(it);
-        U.square(cv, x, D.y + 72, going(it) || st.key === 'ok' ? 'ok' : st.key === 'refused' ? 'bad' : ['closed', 'type', 'silent', 'manual', 'unasked'].indexOf(st.key) >= 0 ? 'warn' : 'wait', 26);
+        const act = this.app.svc.act, items = this.parts(), going = (it) => act.active && act.run.item === it;
+        U.table(cv, [{ label: tr('svc.a.part'), x: 45, w: 780 }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28 }], l, (i, k) => {
+            const it = items[i], s = it.open ? null : act.state(it).key;
+            if (k === 0) return tr('svc.p.' + it.id);
+            return it.open ? { t: tr('svc.p.open'), color: C.tealDark } : { t: tr(going(it) ? 'svc.a.run' : STATE[s]), color: COLOUR[s] || C.dim };
+        }, { hit, onRow: (i) => this.tap('act', i) });
+        const it = items[l.sel], D = U.detail(cv, tr('svc.p.' + it.id)), x = D.x + 27, w = D.w - 54, go = () => this.press('act', l.sel);
+        if (it.open) {
+            U.para(cv, tr('svc.x.' + it.id), x, D.y + 96, 28, C.text, w, 40, 5);
+            U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.p.open'), { primary: true }); hit(x, D.y + D.h - 62, w, 52, go);
+            return;
+        }
+        const st = act.state(it), can = this._startable(it);
+        U.square(cv, x, D.y + 72, going(it) || st.key === 'ok' ? 'ok' : st.key === 'refused' ? 'bad' : ['silent', 'manual', 'unasked'].indexOf(st.key) >= 0 ? 'warn' : 'wait', 26);
         U.text(cv, tr(going(it) ? 'svc.a.run' : STATE[st.key]), x + 40, D.y + 96, 32, going(it) ? C.greenText : COLOUR[st.key] || C.dim);
-        U.para(cv, this._about(it, st), x, D.y + 142, 25, C.dim, w, 35, can ? 3 : 6);
+        const y = U.para(cv, this._about(it, st), x, D.y + 150, 27, C.text, w, 38, can ? 4 : 6);
         if (!can) return;
-        const off = it.need.indexOf('engine') >= 0;
-        U.steps(cv, x, D.y + 226, w, ['svc.as.1' + (off ? 'lamp' : ''), 'svc.as.2flap', 'svc.as.3' + it.kind, it.kind === 'mirDim' ? 'svc.as.4dim' : 'svc.as.4'].map((k) => tr(k)), 35);
+        U.para(cv, tr('svc.as.3' + it.kind), x, y + 14, 27, C.tealDark, w, 38, 2);
         U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.a.start'), { primary: true, off: act.active });
-        hit(x, D.y + D.h - 62, w, 52, () => this.press('act', l.sel));
+        hit(x, D.y + D.h - 62, w, 52, go);
     }
 
     /* ---------- calibration: nothing here sends anything ---------- */
     _cal(cv, hit, l) {
-        U.table(cv, [{ label: tr('svc.m.item'), x: 45, w: 780 }, { label: tr('svc.c.unit'), x: 861, size: 24, color: C.dim }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28, color: C.amberText }], l,
-            (i, k) => (k === 0 ? tr('svc.m.' + CAL[i].id) : k === 1 ? this._unit(CAL[i].unit) : tr('svc.off')), { hit, onRow: (i) => this.tap('cal', i) });
+        U.table(cv, [{ label: tr('svc.m.item'), x: 45, w: 780 }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28, color: C.amberText }], l,
+            (i, k) => (k === 0 ? tr('svc.m.' + CAL[i].id) : tr('svc.off')), { hit, onRow: (i) => this.tap('cal', i) });
         const c = CAL[l.sel], D = U.detail(cv, tr('svc.m.' + c.id)), x = D.x + 27, w = D.w - 54;
-        U.square(cv, x, D.y + 72, 'warn', 26);
-        U.text(cv, tr('svc.off'), x + 40, D.y + 96, 32, C.amberText);
         [['svc.m.why', 'w'], ['svc.m.how', 'h']].reduce((y, q) => {
             U.text(cv, tr(q[0]), x, y, 26, C.tealDark);
-            return U.para(cv, tr('svc.m.' + c.id + '.' + q[1]), x, y + 36, 25, C.text, w, 35, 3) + 14;
-        }, D.y + 146);
+            return U.para(cv, tr('svc.m.' + c.id + '.' + q[1]), x, y + 38, 26, C.text, w, 37, 3) + 18;
+        }, D.y + 92);
         if (!c.to) { U.text(cv, tr('svc.m.none'), x, D.y + D.h - 24, 24, C.dim); return; }
         U.button(cv, x, D.y + D.h - 62, w, 52, tr('svc.m.toBatt'), { primary: true });
         hit(x, D.y + D.h - 62, w, 52, () => this.press('cal', l.sel));
@@ -248,11 +254,11 @@ class ServicePage extends Page {
     _lack(id, v) { return tr(v.state === 'wait' ? 'svc.reading' : v.state === 'unasked' ? 'svc.unasked' : v.state === 'silent' || v.state === 'transport' ? 'svc.a.silent' : v.state === 'type' ? 'svc.off' : 'svc.nodata'); }
     _batt(cv, hit, l) {
         const batt = this.app.svc.batt, vals = VALUES.map((v) => batt.get(v.id)), show = (v, x) => (Array.isArray(x.n) ? tr('svc.b.look') : x.n.toFixed(v.d));
-        U.table(cv, [{ label: tr('svc.b.item'), x: 45, w: 420 }, { label: tr('svc.b.value'), x: 700, align: 'right' }, { label: tr('svc.b.unit'), x: 722, size: 26, color: C.dim }, { label: tr('svc.b.source'), x: 885, size: 24, color: C.dim, w: 300 }], l, (i, k) => {
+        U.table(cv, [{ label: tr('svc.b.item'), x: 45, w: 620 }, { label: tr('svc.b.value'), x: 1060, align: 'right' }, { label: tr('svc.b.unit'), x: 1090, size: 26, color: C.dim }], l, (i, k) => {
             const v = VALUES[i], x = vals[i], ok = x.state === 'ok', many = ok && Array.isArray(x.n);
             if (k === 0) return tr('svc.b.' + v.id);
             if (k === 1) return ok ? { t: show(v, x), bold: !many, size: many ? 26 : 32, color: many ? C.dim : C.text } : { t: this._lack(v.id, x), size: 26, color: C.amberText };
-            return !ok ? null : k === 2 ? v.u : this._from(x.from);
+            return ok ? v.u : null;
         }, { hit, onRow: (i) => this.tap('batt', i) });
         const v = VALUES[l.sel], x = vals[l.sel], D = U.detail(cv, tr('svc.b.' + v.id)), left = D.x + 27, w = D.w - 54, y = D.y;
         if (v.id === 'hist' || v.id === 'bands') {

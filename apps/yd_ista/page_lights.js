@@ -154,7 +154,7 @@ class HeadView {
             U.text(cv, tr('lt.h.read'), x, y + 14, 24, C.dim); U.text(cv, say((c) => c.cur + ' mA'), x + w, y + 14, 24, C.text, { align: 'right' });
         } else {
             if (!i) { let done = 0, bad = 0; for (let c = 1; c <= s.n; c++) { const v = s.verdict(c); if (v) done++; if (v === 'left' || v === 'right') bad++; } if (done) y = U.para(cv, tr('lt.h.sum', done, s.n, bad), x, y + 4, 25, bad ? C.red : C.greenText, w, 35, 1); }
-            U.steps(cv, x, D.y + 246, w, ['lt.h.s1', 'lt.h.s2', 'lt.h.s3'].map((q) => tr(q)), 42);
+            U.para(cv, tr('lt.h.s3'), x, y + 14, 26, C.tealDark, w, 37, 2);
         }
         U.text(cv, TYPE[s.kind], x + w, D.y + 34, 24, C.onDark, { align: 'right' });
         foot(cv, hit, D, wait ? tr('lt.h.rest', Math.ceil(s.rest / 1000)) : tr('svc.a.start'), () => this.press(i), { primary: true, off: s.active || wait, size: wait ? 25 : 30 });

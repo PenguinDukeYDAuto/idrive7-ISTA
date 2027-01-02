@@ -31,6 +31,7 @@ class SettingsView {
             { key: 'write', val: tr(open ? 'eng.set.open' : 'eng.set.shut'), color: open ? C.amberText : C.greenText, more: open ? 'eng.set.write.off' : null, run: () => this._writes(open) },
             { key: 'hist', val: on('history'), run: () => s.set('history', !s.get('history'), 'user') },
             { key: 'weight', val: s.get('roadWeight') + ' kg', run: () => this._weight() },
+            { key: 'cal', val: on('calPage'), run: () => s.set('calPage', !s.get('calPage'), 'user') },
             { key: 'demo', val: tr('eng.demo.' + s.get('demo')), run: () => s.set('demo', DEMO[(DEMO.indexOf(s.get('demo')) + 1) % DEMO.length], 'user') },
             { key: 'stop', val: tr('eng.stop.' + stop), color: stop === 'idle' || stop === 'none' ? null : C.red, off: stop === 'none', run: () => { const r = this._stopRow(); if (r) r.open(); } },
             { key: 'about', val: tr('eng.ver', this.app.ctx.spec.version), more: 'eng.about.more', run: () => this._about() },

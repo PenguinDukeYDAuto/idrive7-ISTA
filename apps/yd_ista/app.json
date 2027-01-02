@@ -8,7 +8,7 @@
       "description": "仿原厂诊断软件的完整应用：控制单元总览、测量值、故障存储器、服务功能和工程数据"
     }
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "vendor": "custom",
   "loggingId": "OAA6",
   "iconGlyph": "wrench",
@@ -177,6 +177,13 @@
     {
       "key": "history",
       "label": "Incl. history faults",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "calPage",
+      "label": "Calibration page",
       "type": "bool",
       "default": false,
       "hidden": true

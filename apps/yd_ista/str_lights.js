@@ -66,7 +66,7 @@ add({
     'lt.h.nowL': ['左（当前）', 'Left, now'], 'lt.h.nowR': ['右（当前）', 'Right, now'], 'lt.h.cool': ['冷却中', 'Resting'],
     'lt.h.absent': ['大灯控制单元没有已知的 LED 通道数据。本车可能不是 LED 大灯，或是其他型号。', 'The headlight units give no known LED channel data. Perhaps halogen lamps, or another type.'], 'lt.h.refused': ['大灯控制单元无法读取，{0}。', 'The headlight units cannot be read, {0}.'],
     'lt.h.ask': ['点亮时其他 LED 会熄灭，结束后恢复原状。', 'The other LEDs go dark meanwhile and come back at the end.'], 'lt.h.ask2': ['请在暗处观察两侧大灯是否都亮。', 'Watch in the dark whether both headlights light.'], 'lt.h.warn': ['LED 很亮，请不要直视。', 'The LEDs are very bright: do not look into them.'],
-    'lt.h.s1': ['停车挂 P 挡，熄火，点火开关打开', 'In P, engine off, ignition on'], 'lt.h.s2': ['按下旋钮，选“启动”', 'Press the knob, choose Start'], 'lt.h.s3': ['观察两侧，不亮的一侧会标出', 'Watch both sides; a dark one is marked'],
+    'lt.h.s3': ['观察两侧，不亮的一侧会标出', 'Watch both sides; a dark one is marked'],
     'lt.h.start': ['正在准备大灯 ...', 'Preparing the headlights ...'], 'lt.h.run': ['正在点亮通道 {0}', 'Lighting channel {0}'], 'lt.h.done': ['已完成 {0} / {1}', '{0} of {1} done'],
     'lt.h.endDone': ['已测出 {0} 个通道。', '{0} channels measured.'], 'lt.h.missed': ['{0} 个通道没有读到电流数据。', ' {0} gave no reading.'], 'lt.h.back': ['大灯已交还车辆。', 'The headlights are the car\'s again.'], 'lt.h.backOpen': ['交还未得到确认，约 5 秒后自动恢复。', 'Handing back was not confirmed; it happens by itself after about 5 s.'],
     'lt.h.deaf': ['大灯接受了指令，但没有按指令点亮，因此不作判断。', 'The headlights took the request but did not follow it, so nothing is concluded.'],

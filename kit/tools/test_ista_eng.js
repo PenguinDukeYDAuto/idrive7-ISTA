@@ -301,6 +301,7 @@ async function pages(h) {
     h.press(); h.turn(1); h.press(); assert.strictEqual(h.settings.get('allowWrites'), true); h.press(); assert.strictEqual(h.settings.get('allowWrites'), false, 'off at once');
     h.turn(1); h.press(); assert.strictEqual(h.settings.get('history'), true); h.press();
     h.turn(1); h.press(); h.turn(1); h.press(); assert.strictEqual(h.settings.get('roadWeight'), 1800, 'the weight a step at a time'); assert(h.has(/^1800 kg$/)); fits('weight'); h.turn(1); h.press(); assert(!h.shell.dlg);
+    h.turn(1); h.press(); assert.strictEqual(h.settings.get('calPage'), true, 'the calibration page'); h.press(); assert.strictEqual(h.settings.get('calPage'), false);
     const at = (key) => { const v = eng.page.view('settings'); h.shell.page.list('settings').select(v.rows().findIndex((x) => x.key === key)); };
     let armed = 0, on = 0; h.ctx.kitFirstRows = () => [{ value: () => (armed ? 'Press again to stop every app' : "Stops every app's work on the car"), open: () => { if (armed) { on++; armed = 0; } else armed = 1; } }];
     at('stop'); h.press(); assert(h.has(/请再按一次/)); h.press(); assert.strictEqual(on, 1, 'Stop all after the second press');

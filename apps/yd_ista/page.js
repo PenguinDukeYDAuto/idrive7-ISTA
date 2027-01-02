@@ -2,7 +2,7 @@
 /**
  * What the shell expects of a page; every page extends this. app: { ctx, log, shell, link, units, values, car, settings, demo(), svc }.
  *
- *   subs()          [{ id, label }] sub tabs ([] = none, the content then starts higher)
+ *   subs()          [{ id, label }] sub tabs ([] = none, the content then starts higher); under: opened from that other one, without a tab
  *   list(sub)       the List the knob turns through, or null
  *   draw(cv, sub, hit)   the content; hit(x, y, w, h, run) makes a spot that can be tapped
  *   press(sub, i)   the knob pressed (or a second tap on the selected row)

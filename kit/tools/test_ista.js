@@ -281,8 +281,8 @@ async function pages() {
     await h.wait(4500);
     assert(h.app.units.list.length >= 8);
     assert(h.has(/^WBS0+$/));
-    const all = [];
-    h.shell.pages.forEach((p) => { if (p.tab) p.page.subs().forEach((x) => all.push([p.id, x.id])); });
+    const all = [], tabs = [];           // (a page under another one is not on the way of the knob)
+    h.shell.pages.forEach((p) => { if (p.tab) p.page.subs().forEach((x) => { all.push([p.id, x.id]); if (!x.under) tabs.push(x); }); });
     for (const lang of ['zh', 'en']) {
         h.set('uiLang', lang);
         for (const [id, sub] of all) {
@@ -299,7 +299,7 @@ async function pages() {
     h.shell.open('tree', 'bus');
     // right through every page with the knob pushed right, and back
     let seen = 1; for (let i = 0; i < 60; i++) { const was = h.shell.page.id + '/' + h.shell.sub; h.tilt('E'); if (h.shell.page.id + '/' + h.shell.sub === was) break; seen++; }
-    assert.strictEqual(seen, all.length);
+    assert.strictEqual(seen, tabs.length);
     for (let i = 0; i < 60; i++) h.tilt('W');
     assert.strictEqual(h.shell.page.id + '/' + h.shell.sub, 'tree/bus');
     h.tilt('N'); assert.strictEqual(h.shell.focus, 'tabs'); h.turn(2); h.press(); assert.strictEqual(h.shell.page.id, h.shell.tabs[2].id);

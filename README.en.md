@@ -20,7 +20,7 @@ The pictures show demo data.
 
 - **Control units:** finds every unit that answers and shows its measured values, identification and faults. Also rest current, battery replacements, automatic start/stop counters, parking brake, brake pads left in per cent, transfer case oil wear, refrigerant pressure and more, only for the unit types that were checked.
 - **Fault diagnosis:** reads and clears faults, Check Control messages, plausibility checks between signals, and a report as QR codes for a phone.
-- **Service functions:** CBS service resets (engine oil, brake pads, brake fluid, vehicle check), component activation (also mirror heating, interior mirror dimming, engine warning lamp), exhaust flap (also both flaps of a G-series V8, and following the driving mode), xDrive off / on, ambient light test, headlight LED test.
+- **Service functions:** CBS service resets (engine oil, brake pads, brake fluid, vehicle check), component tests (exterior and ambient lights, headlight LEDs, mirror heating, interior mirror dimming, engine warning lamp), exhaust flap (also both flaps of a G-series V8, and following the driving mode), xDrive off / on, 12 V battery. Only what the car can do is listed.
 - **Engineering:** cylinder comparison, mixture and boost, road test (0-100, 80-120, braking distance, estimated power), data log, high voltage / 48 V.
 
 **Read-only by default.** Whatever changes the car has to be enabled first in *Engineering > Settings*, and checks its conditions each time. All commands and conditions are listed in [apps/yd_ista/README.md](apps/yd_ista/README.md) (Chinese).

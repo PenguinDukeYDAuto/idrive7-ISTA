@@ -81,11 +81,11 @@ function layout(h, where) {
 async function pages(h, lang) {
     h.set('uiLang', lang);
     for (let i = 0; i < 40 && !h.app.units.tried; i++) await h.wait(200);
-    for (const sub of ['cbs', 'act', 'cal', 'batt']) {
+    for (const sub of ['cbs', 'act', 'batt']) {
         h.shell.open('service', sub); await h.wait(sub === 'batt' ? 1500 : 700);
         const count = h.shell.page.list(sub).n;
         for (let i = 0; i < count; i++) { h.shell.page.list(sub).select(i); layout(h, lang + ' ' + sub + ' ' + i); }
-        if (sub === 'act') for (const i of [0, 1, 2, 20]) { h.shell.page.list(sub).select(i); h.press(); assert(h.shell.dlg); layout(h, lang + ' dialog ' + i); h.shell.closeDialog(); }
+        if (sub === 'act') for (const i of [2, 3, 4, 5]) { h.shell.page.list(sub).select(i); h.press(); assert(h.shell.dlg); layout(h, lang + ' dialog ' + i); h.shell.closeDialog(); }
     }
     assert.deepStrictEqual(h.overflow(), []);
     ok('layout ' + lang);
@@ -126,7 +126,7 @@ async function realCar(c, h) {
     const bf = cbs.items().find((x) => x.id === 3), oil = cbs.items().find((x) => x.id === 1);
     assert.deepStrictEqual([bf.date, bf.dateFrom, bf.avail, bf.colour], ['2031-02', 'car', 6, 1]);
     assert.deepStrictEqual([oil.unit, oil.wayFrom, oil.copies], ['DME', 'rec', ['KOMBI']]);
-    await open('cal', 50); assert(c.shut.indexOf(KOMBI) >= 0, 'the list is let go with the page');
+    await open('ambient', 50); assert(c.shut.indexOf(KOMBI) >= 0, 'the list is let go with the page');
     ok('list and records merged');
 
     /* ---------- the reset: nothing without every condition ---------- */
@@ -183,7 +183,7 @@ async function realCar(c, h) {
     c.good(); await run('flapOpen', () => c.set({ speed: 4 }), 'the car moves'); assert.deepStrictEqual(c.writes(), [OPEN, END]);
     c.good(); await run('flapOpen', () => h.panic(true), 'Stop all'); assert.deepStrictEqual(c.writes(), [OPEN, END]); h.panic(false);
     await run('flapOpen', () => h.set('allowWrites', false), 'switched off'); assert.deepStrictEqual(c.writes(), [OPEN, END]); h.set('allowWrites', true);
-    await run('flapOpen', () => h.shell.open('service', 'cal'), 'page left'); assert.deepStrictEqual(c.writes(), [OPEN, END]); h.shell.open('service', 'act');
+    await run('flapOpen', () => h.shell.open('service', 'batt'), 'page left'); assert.deepStrictEqual(c.writes(), [OPEN, END]); h.shell.open('service', 'act');
     await run('flapOpen', () => h.show(false), 'app hidden'); assert.deepStrictEqual(c.writes(), [OPEN, END]); h.show(true); h.draw();
     act.stop(); act.stop('again');
     ok('exhaust flap: bytes, always handed back');
@@ -208,9 +208,19 @@ async function realCar(c, h) {
     assert(/BDC_G11/.test(act.why('mirHeat', act.state(it('mirHeat'))))); body.type = T[0]; eng.type = T[1]; act.forget(); await act.probe();
     ok('what the car has');
 
-    /* ---------- calibration sends nothing, the battery only reads ---------- */
-    await open('cal', 100); c.clear(); for (let i = 0; i < 10; i++) { h.press(); if (h.shell.sub !== 'cal') h.shell.open('service', 'cal'); h.turn(1); } await h.wait(300);
-    assert.deepStrictEqual(c.writes(), []); ok('calibration sends nothing');
+    /* ---------- the tests with a page of their own: opened from the list, left of them is the list; nothing is sent ---------- */
+    await open('act', 300); c.clear(); const names = h.shell.page.parts().map((x) => x.id); assert.deepStrictEqual(names.slice(0, 5), ['ambient', 'head', 'mil', 'mirHeat', 'mirDim']); assert(names.every((id) => !/^flap|^fan$|^window$/.test(id)));
+    for (const [i, id] of [[0, 'ambient'], [1, 'head']]) { h.shell.page.at('act').select(i); h.press(); assert.strictEqual(h.shell.sub, id); h.draw(); h.tilt('W'); assert.strictEqual(h.shell.sub, 'act'); assert.strictEqual(h.shell.page.at('act').sel, i); }
+    h.shell.open('service', 'head'); h.tilt('E'); assert.strictEqual(h.shell.sub, 'flap', 'right of it is the tab beside its own'); h.tilt('W'); assert.strictEqual(h.shell.sub, 'act');
+    await h.wait(300); assert.deepStrictEqual(c.writes(), []);
+    // what this car has not got, or what was not checked for its units, is not listed
+    const bt = h.app.units.get(0x40), bty = bt.type; bt.type = 'BDC_G11'; act.forget(); await act.probe(); assert.deepStrictEqual(h.shell.page.parts().map((x) => x.id).slice(0, 4), ['ambient', 'head', 'mil', 'high']); bt.type = bty; act.forget(); await act.probe();
+    ok('component tests: only what this car has');
+    // the calibration page: only when the setting says so; gone again, also while it is shown; it sends nothing
+    const subs = () => h.shell.page.subs().filter((x) => !x.under).map((x) => x.id); assert.deepStrictEqual(subs(), ['cbs', 'act', 'flap', 'drive', 'batt']); assert.strictEqual(h.settings.get('calPage'), false);
+    h.set('calPage', true); assert.deepStrictEqual(subs(), ['cbs', 'act', 'flap', 'drive', 'batt', 'cal']); h.shell.open('service', 'cal'); assert.strictEqual(h.shell.sub, 'cal'); c.clear();
+    for (let i = 0; i < 8; i++) { h.shell.page.at('cal').select(i); layout(h, 'calibration ' + i); assert(h.has(/^为什么未开放$/)); h.press(); if (h.shell.sub !== 'cal') { assert.strictEqual(h.shell.sub, 'batt'); h.shell.open('service', 'cal'); } }
+    assert.deepStrictEqual(c.writes(), []); h.set('calPage', false); h.draw(); assert.notStrictEqual(h.shell.sub, 'cal'); ok('calibration page: by a setting');
     c.hook = (a, s, d) => {
         const id = s === 0x22 ? (d[0] << 8) | d[1] : 0, R = { 0xF442: '30 D4', 0x5852: '25 1C', 0x5854: '5A', 0x4604: 'FF F0', 0x59AA: '55', 0x40A9: '5A 00 50', 0x40AD: 'FF '.repeat(24), 0x56F0: '47' };
         return a === 0x12 && R[id] ? [0x62, d[0], d[1]].concat(bytes(R[id])) : undefined;
@@ -219,7 +229,7 @@ async function realCar(c, h) {
     const val = (id) => { const q = batt.get(id); return q.state === 'ok' ? Math.round(q.n * 100) / 100 : q.state; };
     assert.deepStrictEqual(['volt', 'amp', 'temp', 'alt', 'soh', 'cap', 'capNew', 'soc', 'hist'].map(val), [12.5, -10, 19.5, -2, 85, 90, 80, 71, 'range']);
     assert.strictEqual(batt.get('soc').from, 'DME 22 56F0'); assert.strictEqual(batt.verdict().key, 'svc.b.good'); assert.deepStrictEqual(c.writes(), []);
-    await open('cal', 50); c.clear(); await h.wait(1500); assert.deepStrictEqual(c.log.filter((q) => q.sid !== 0x22 || !/F1/.test(q.s)), [], 'no polling once the page is left');
+    await open('ambient', 50); c.clear(); await h.wait(1500); assert.deepStrictEqual(c.log.filter((q) => q.sid !== 0x22 || !/F1/.test(q.s)), [], 'no polling once the page is left');
     // another type of engine unit: the numbers may mean something else there
     h.app.units.get(0x12).type = 'D83BX7C0'; batt.forget(); c.clear(); await open('batt', 1500);
     assert.deepStrictEqual([val('amp'), val('cap'), val('volt')], ['type', 'type', 12.5]); assert(!c.log.some((q) => /^22 (58|40|59|46|56)/.test(q.s)));
@@ -283,14 +293,14 @@ async function padsLeft(c, h) {
     const rec = (f, r) => [0x62, 0x10, 0x01].concat([[2, f], [6, r]].reduce((a, q) => a.concat([q[0], 0x80, 0, 0x0F, 1, q[1], 0, 0, 0, 0, 0, 0]), []));
     const car = (f, r, dist) => (a, s, q) => (a !== 0x29 || s !== 0x22 ? undefined : q[0] === 0x10 && q[1] === 0x01 ? rec(f, r) : q[0] === 0xD2 ? dist : undefined);
     const seen = (v) => (v.state === 'ok' ? v.n + (v.est ? ' est' : '') : v.state), now = () => [seen(P.get(false)), seen(P.get(true))];
-    const look = async (ms) => { P.forget(); h.app.svc.cbs.forget(); h.shell.open('service', 'cal'); h.shell.open('dsc', 'values'); await h.wait(ms); };
+    const look = async (ms) => { P.forget(); h.app.svc.cbs.forget(); h.shell.open('service', 'batt'); h.shell.open('dsc', 'values'); await h.wait(ms); };
     await settled();
     c.hook = car(63, 0, null); c.clear(); await look(1200); assert.deepStrictEqual(now(), ['63', '0']); assert(h.has(/^63$/) && h.has(/前制动片剩余/)); assert(!P.src.D272 && !(c.watch[RANGE] || []).length, 'neither distances nor mileage asked for');
     // no per cent in the record (a wear sensor alone): from the distances and the mileage
     c.hook = car(0xFD, 40, both(axis(2, 200, 30000), axis(6, 200, 5000))); await look(1200); assert.deepStrictEqual(now(), ['unread', '40'], 'the mileage has not come yet');
     c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(200); assert.deepStrictEqual(now(), ['75 est', '40']); assert(h.has(/由剩余里程估算/));
     h.shell.open('service', 'cbs'); await h.wait(1500); const f = h.app.svc.cbs.items().find((x) => x.id === 2), r = h.app.svc.cbs.items().find((x) => x.id === 6); assert.deepStrictEqual([f.avail, f.est, r.avail, r.est], [75, true, 40, undefined]); assert(h.has(/^75%\*$/));
-    h.shell.open('service', 'cal'); await h.wait(100); assert.strictEqual((c.watch[RANGE] || []).length, 0, 'the mileage is let go with the page'); c.clear(); await h.wait(700); assert(!c.log.some((x) => /^22 (10 01|D2 72)/.test(x.s)), 'nothing read once the page is left');
+    h.shell.open('service', 'batt'); await h.wait(100); assert.strictEqual((c.watch[RANGE] || []).length, 0, 'the mileage is let go with the page'); c.clear(); await h.wait(700); assert(!c.log.some((x) => /^22 (10 01|D2 72)/.test(x.s)), 'nothing read once the page is left');
     // neither: said so, no number
     c.hook = car(0xFD, 0xFD, [0x7F, 0x22, 0x31]); await look(1500); c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(300); assert.deepStrictEqual(now(), ['refused', 'refused']);
     c.hook = car(0xFD, 0xFD, both(axis(2, 400, 30000), axis(6, 0xFFFF, 5000))); await look(1500); c.say(RANGE, 'statusRangeTankStatus', { mileageKilometre: 30000 }); await h.wait(300); assert.deepStrictEqual(now(), ['bad', 'bad'], 'distances that do not fit together');
@@ -337,7 +347,7 @@ async function parts(c, h, which) {
         const HEAT = '40: 2E D3 2D 00 04 00 3C', COLD = '40: 2E D3 2D 00 00 00 00', DIM = '40: 2E D3 2F 0A';
         c.good(); x = await run('mirHeat', () => act.stop('user'), 'stopped'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]); assert(x.pct === 100 && /曾接通/.test(x.text), x.text);
         c.good(); await run('mirHeat', () => c.set({ speed: 4 }), 'the car moves'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]);
-        c.good(); await run('mirHeat', () => h.shell.open('service', 'cal'), 'page left'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]); h.shell.open('service', 'act');
+        c.good(); await run('mirHeat', () => h.shell.open('service', 'batt'), 'page left'); assert.deepStrictEqual(c.writes(), [HEAT, COLD]); h.shell.open('service', 'act');
         const has = (did, d2) => (a, s, d) => (s === 0x22 && ((d[0] << 8) | d[1]) === did ? [0x62, d[0], d[1]].concat(d2) : undefined);
         c.good(); c.hook = has(0xD32D, [0, 1, 0, 50]); await never('mirHeat', 'on already'); c.hook = has(0xD321, [0, 1]); await never('mirHeat', 'the unit protects it'); c.hook = has(0xD32D, [0, 1]); await never('mirHeat', 'another layout');
         c.hook = null; c.good(); c.clear(); t0 = Date.now(); x = await act.start(it('mirDim')); assert.deepStrictEqual(c.writes(), [DIM]); assert(x.ok && /曾接通/.test(x.text) && Date.now() - t0 > 9500, x.text);
@@ -362,21 +372,22 @@ async function edges(c, h) {
     const OPEN = '12: 2F 60 FD 03 03 E8', END = '12: 2F 60 FD 00';
     // the faults this test makes itself are logged as errors; any other still fails it
     const say = h.app.log.error, mute = (on) => { h.app.log.error = on ? () => {} : say; };
-    c.clear(); for (const s of ['cbs', 'act', 'cal', 'batt']) { h.shell.open('service', s); await h.wait(300); }
+    c.clear(); for (const s of ['cbs', 'act', 'flap', 'drive', 'batt', 'ambient', 'head']) { h.shell.open('service', s); await h.wait(300); }
     assert.deepStrictEqual(c.writes(), []); ok('opening the pages writes nothing');
 
     /* ---------- the activation page with the finger only ---------- */
     c.good(); h.tap(400, 160); await h.wait(300); assert.strictEqual(h.shell.sub, 'act');
-    h.tap(300, row(1)); assert.strictEqual(h.shell.page.at('act').sel, 1); h.tap(300, row(0)); h.tap(1550, 600); assert(h.shell.dlg, 'the button of the panel');
+    h.tap(300, row(1)); assert.strictEqual(h.shell.page.at('act').sel, 1); h.tap(300, row(2)); h.tap(1550, 600); assert(h.shell.dlg, 'the button of the panel');
     c.clear(); h.tap(1250, 560); await h.wait(300); assert(act.active); h.press(); h.press(); await h.wait(300);
-    assert.deepStrictEqual(c.writes(), [OPEN, END], 'pressed twice'); assert(h.shell.dlg && !act.active); h.tap(1250, 560); assert(!h.shell.dlg);
-    h.tap(1220, 560); assert.strictEqual(h.shell.page.at('act').sel, 7, 'the scroll bar turns a page');
+    assert.deepStrictEqual(c.writes(), ['12: 2F 60 D4 03 00 00', '12: 2F 60 D4 00'], 'pressed twice'); assert(h.shell.dlg && !act.active); h.tap(1250, 560); assert(!h.shell.dlg);
+    h.tap(1220, 560); assert.strictEqual(h.shell.page.at('act').sel, 9, 'the scroll bar turns a page');
     ok('activation by touch');
 
     /* ---------- an answer that is late, missing or replaced ---------- */
+    await act.flaps.find(h.app.link);              // (which engine units there are is asked once, before the first command)
     c.good(); let late = null; c.clear();
     c.hook = (a, s, d) => { if (s !== 0x2F || d[2] !== 3) return undefined; late = () => c.frame({ errorCode: 'NO_ERROR', udsResponse: Buffer.from([0, 0, 0, 0, 0, 0, a, 0, 0, 0x6F, 0x60, 0xFD, 3, 3, 0xE8]) }); return null; };
-    let p = act.start(it('flapOpen')); await sleep(80); h.shell.open('service', 'cal'); await sleep(80); late(); let x = await p;
+    let p = act.start(it('flapOpen')); await sleep(80); h.shell.open('service', 'batt'); await sleep(80); late(); let x = await p;
     assert.deepStrictEqual(c.writes(), [OPEN, END], 'left before the answer came: handed back all the same');
     h.shell.open('service', 'act'); c.good(); c.clear(); x = await act.start(it('flapOpen'));
     assert(!x.ok && x.unsure && /可能已经到达/.test(x.text)); assert.deepStrictEqual(c.writes(), [OPEN, END], 'no answer: ended, not called "not started"');
@@ -435,7 +446,7 @@ async function together(c, h) {
     // while the units are read, or one is cleared, nothing is activated or reset, and the dialog says why
     const others = async (what) => {
         c.clear(); let x = await act.start(it('flapOpen')); assert(!x.ok && /其他操作正在执行/.test(x.text), what); if (app.occupied('cbs')) { x = await cbs.run(3); assert(x.state === 'failed' && /其他操作/.test(x.why), what); }
-        h.press(); assert(h.has(/^其他操作正在执行$/), what); h.turn(1); h.press(); assert(!act.active, what); h.shell.closeDialog(); assert.deepStrictEqual(c.writes().filter((w) => / (2F|2E) /.test(w)), [], what);
+        h.shell.page.at('act').select(2); h.press(); assert(h.has(/^其他操作正在执行$/), what); h.turn(1); h.press(); assert(!act.active, what); h.shell.closeDialog(); assert.deepStrictEqual(c.writes().filter((w) => / (2F|2E) /.test(w)), [], what);
     };
     c.hook = (a, s) => (s === 0x19 ? null : undefined); faults.scan(); await others('a reading of all units');
     for (let i = 0; i < 120 && faults.busy; i++) await h.wait(100);
@@ -456,12 +467,12 @@ async function together(c, h) {
     c.good(); c.clear(); p = act.start(it('high')); await h.wait(250); c.verdict = (a, s, d) => (s === 0x10 && d[0] === 1 ? 'APP_REQUEST_REJECTED' : null); act.stop('user'); const l = await p; c.verdict = null; assert(/会话的关闭未得到确认/.test(l.text)); assert(app.link.silent(0x40)); assert(c.writes().filter((w) => w === '40: 10 01').length > 2);
     ok('a hand-back is not held up, and repeated until it is taken');
     // a value the car does not send: amber, and the dialog says what that means
-    c.good(); app.car.v.stage = null; app.car.from = { box: null, sel: null }; h.shell.page.at('act').select(0); h.press(); assert(h.has(/黄色标记的数据车辆没有发送/)); layout(h, 'unknown'); h.shell.closeDialog();
+    c.good(); app.car.v.stage = null; app.car.from = { box: null, sel: null }; h.shell.page.at('act').select(2); h.press(); assert(h.has(/黄色标记的数据车辆没有发送/)); layout(h, 'unknown'); h.shell.closeDialog();
     // no gearbox unit and never a selector position: a manual, said on the page and not left to a Start that stays off
     const egs = app.units.map.get(0x18); app.units.map.delete(0x18); app.car.selector = false; app.car.v.stage = null; h.draw(); assert.strictEqual(act.state(it('high')).key, 'manual'); assert(h.has(/手动变速箱/) && !h.has(/^可启动$/)); h.press(); assert(h.shell.dlg.buttons.length === 1 && h.has(/手动变速箱/)); layout(h, 'manual'); h.shell.closeDialog();
     assert.strictEqual(h.shell.tabs.find((q) => q.id === 'egs').tab().state, 'wait'); h.shell.open('egs'); assert(h.has(/手动变速箱的车辆没有这个控制单元/)); app.units.map.set(0x18, egs); c.good();
     // the engine unit of a diesel has the same name everywhere
-    const dme = app.units.map.get(0x12); app.units.map.set(0x12, Object.assign({}, dme, { abbr: 'DDE' })); for (const q of ['cbs', 'act', 'cal']) { h.shell.open('service', q); await h.wait(q === 'cbs' ? 1200 : 50); assert(h.has(/^DDE$/) && !h.has(/^DME$/), q); } h.shell.open('service', 'batt'); await h.wait(700); assert(h.has(/^DDE 22/) && !h.has(/^DME 22/)); app.units.map.set(0x12, dme);
+    const dme = app.units.map.get(0x12); app.units.map.set(0x12, Object.assign({}, dme, { abbr: 'DDE' })); { h.shell.open('service', 'cbs'); await h.wait(1200); h.shell.page.at('cbs').select(0); assert(h.has(/^DDE$/) && !h.has(/^DME$/)); } h.shell.open('service', 'batt'); await h.wait(700); assert(h.has(/DDE 22/) && !h.has(/DME 22/)); app.units.map.set(0x12, dme);
     // one refusal, perhaps another app's, does not move the battery on to the next source
     let refused = 0; c.hook = (a, s, d) => (s === 0x22 && d[0] === 0xF4 && d[1] === 0x42 && a === 0x12 && refused++ < 2 ? [0x7F, 0x22, 0x31] : undefined); batt.forget(); await h.wait(1600); assert.strictEqual(batt.get('volt').from, 'DME 22 F442'); c.hook = null;
     h.shell.open('service', 'act'); const lines = () => h.logs.filter((q) => /activation: flap/.test(q)).length, had = lines(); await h.wait(2500); assert(lines() <= had + 1, 'the same finding is logged once');

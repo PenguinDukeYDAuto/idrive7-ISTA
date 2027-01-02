@@ -30,14 +30,15 @@ function now(cv, v, line, bad) {
     cv.fillRect(B.x + 24, B.y + 150, B.w - 48, 1, C.foot);
     if (line) U.text(cv, U.cut(cv, line, 25, B.w - 48), B.x + 24, B.y + 184, 25, bad ? C.amberText : C.dim);
 }
-/** the detail panel: state, text, steps, button; go: null without a button */
-function panel(cv, hit, title, key, about, steps, go) {
+/** the detail panel: state, text, what else to know (lines), button; go: null without a button */
+function panel(cv, hit, title, key, about, more, go) {
     const D = U.detail(cv, title), x = D.x + 27, w = D.w - 54;
     U.square(cv, x, D.y + 72, SQUARE[key] || 'wait', 26);
     U.text(cv, tr(WORD[key]), x + 40, D.y + 96, 32, colour(key));
-    U.para(cv, about, x, D.y + 142, 25, C.dim, w, 35, go ? 3 : 7);
+    let y = U.para(cv, about, x, D.y + 150, 27, C.text, w, 38, go ? 3 : 6);
     if (!go) return;
-    U.steps(cv, x, D.y + 246, w, steps, 42);
+    y += 14;
+    more.forEach((q) => { y = U.para(cv, q, x, y, 26, C.tealDark, w, 37, 2); });
     U.button(cv, x, D.y + D.h - 62, w, 52, go.label, { primary: true, off: go.off });
     hit(x, D.y + D.h - 62, w, 52, go.run);
 }
@@ -102,16 +103,15 @@ class FlapView {
     }
     draw(cv, hit, l, tap) {
         const auto = this.app.svc.auto, h = this.app.svc.hold, key = h.state().key, k = this.rows[l.sel], n = h.pct, rpm = this.app.car.get('rpm');
-        U.table(cv, [{ label: tr('sw.item'), x: 45, w: 560 }, { label: tr('sw.cmd'), x: 640, w: 330, size: 24, color: C.dim }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28, color: C.greenText }], l,
-            (i, c) => (c === 0 ? tr('sw.f.' + this.rows[i]) : c === 1 ? ['2F 60FD 00', '2F 60FD 03 03E8', '2F 60FD 03 2328', auto.driveName ? tr('sw.a.now', S.table['sw.m.' + auto.driveName] ? tr('sw.m.' + auto.driveName) : auto.driveName) : tr('sw.a.nomode'), tr('sw.a.once')][i] : this._word(this.rows[i]) && tr(this._word(this.rows[i]))), { hit, onRow: tap, off: (i) => i > 0 && key !== 'ok' });
+        U.table(cv, [{ label: tr('sw.item'), x: 45, w: 560 }, { label: '', x: 640, w: 330, size: 24, color: C.dim }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28, color: C.greenText }], l,
+            (i, c) => (c === 0 ? tr('sw.f.' + this.rows[i]) : c === 1 ? [null, null, null, auto.driveName ? tr('sw.a.now', S.table['sw.m.' + auto.driveName] ? tr('sw.m.' + auto.driveName) : auto.driveName) : tr('sw.a.nomode'), null][i] : this._word(this.rows[i]) && tr(this._word(this.rows[i]))), { hit, onRow: tap, off: (i) => i > 0 && key !== 'ok' });
         const by = h.phase === 'end' ? 'end' : !h.mode ? 'car' : h.phase === 'pause' ? 'pause' : h.sure ? h.mode : null;
         low(cv, [[tr('sw.f.by'), by ? tr('sw.f.by.' + by) : tr('sw.send'), h.mode ? C.tealDark : C.text],
             [tr('sw.f.pct'), n == null ? (h.pcts.length > 1 ? h.pcts.map((q) => (q === null ? '—' : q)).join(' / ') + ' %' : '—') : (h.pcts.length > 1 ? h.pcts.join(' / ') : n) + ' %' + (n <= 20 ? ' ' + tr('svc.a.open') : n >= 80 ? ' ' + tr('svc.a.shut') : '')],
-            [tr('sw.f.rpm'), rpm == null ? '—' : String(Math.round(rpm)), C.text, rpm == null ? null : 'rpm'],
-            [tr('sw.f.next'), h.phase === 'hold' ? String(Math.max(0, Math.ceil((h.next - Date.now()) / 1000))) : '—', C.text, h.phase === 'hold' ? 's' : null]],
+            [tr('sw.f.rpm'), rpm == null ? '—' : String(Math.round(rpm)), C.text, rpm == null ? null : 'rpm']],
         h.said ? h.said.text : h.mode ? tr('sw.f.' + h.mode + '.t') : tr('sw.f.idle'), h.said && h.said.bad);
         const own = AUTO.indexOf(k) >= 0, is = auto.mode === k, can = own || (k === 'oem' ? !!h.mode || auto.mode === 'drive' : key === 'ok' && h.mode !== k);
-        panel(cv, hit, tr('sw.f.' + k), key, this._about(k, key), (k === 'drive' ? ['sw.a.d1', 'sw.a.d2', 'sw.a.d3'] : k === 'start' ? ['sw.a.s1', 'sw.a.s2', 'sw.a.s3'] : [h.twin ? 'sw.f.s1v' : 'sw.f.s1', auto.mode === 'off' ? 'sw.f.s2' : 'sw.f.s2a', 'sw.f.s3']).map((q) => tr(q)), key === 'ok' ? { label: own ? tr(is ? 'sw.a.stop' : 'sw.a.on') : tr('sw.f.' + k), off: !can, run: () => this.press(l.sel) } : null);
+        panel(cv, hit, tr('sw.f.' + k), key, this._about(k, key), (k === 'drive' ? ['sw.a.d1', 'sw.a.d2', 'sw.a.d3'] : k === 'start' ? ['sw.a.s2'] : k === 'oem' ? [] : [auto.mode === 'off' ? 'sw.f.s2' : 'sw.f.s2a']).map((q) => tr(q)), key === 'ok' ? { label: own ? tr(is ? 'sw.a.stop' : 'sw.a.on') : tr('sw.f.' + k), off: !can, run: () => this.press(l.sel) } : null);
     }
 }
 
@@ -140,15 +140,14 @@ class DriveView {
             buttons: [{ label: tr('cancel') }, { label: tr('sw.stays'), primary: true, off: () => !x.may(k), run: () => page._safely(d, go(d)) }] });
     }
     draw(cv, hit, l, tap) {
-        const x = this.app.svc.xdrive, s = x.state(), m = x.mode(), t = x.now, k = this.rows[l.sel], u = this.app.units, type = (a) => { const q = u.get(a); return (q && (q.type || q.index)) || '—'; };
+        const x = this.app.svc.xdrive, s = x.state(), m = x.mode(), t = x.now, k = this.rows[l.sel];
         const is = { off: m === 'rwd', on: m === 'awd' }, nm = (n) => (n == null ? '—' : String(Math.round(n)));
-        U.table(cv, [{ label: tr('sw.item'), x: 45, w: 560 }, { label: tr('sw.cmd'), x: 640, size: 24, color: C.dim }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28 }], l,
-            (i, c) => (c === 0 ? tr('sw.x.' + this.rows[i]) : c === 1 ? (x.path && x.path.write === 'xdriveVip' ? ['2E DB2F 00', '—'] : ['2E DBE1 00', x.canOn ? '2E DBE1 01' : '—'])[i]
-                : is[this.rows[i]] ? { t: tr('sw.current'), color: C.greenText } : i === 1 && s.key === 'ok' && !x.canOn ? { t: tr('svc.off'), color: C.amberText } : null), { hit, onRow: tap, off: (i) => s.key !== 'ok' || (i === 1 && !x.canOn) });
-        now(cv, [[tr('sw.x.mode'), tr('sw.x.m.' + m), m === 'awd' ? C.greenText : m === 'unknown' ? C.dim : C.amberText], [tr('sw.x.is'), nm(t && t.is), C.text, t ? 'Nm' : null], [tr('sw.x.want'), nm(t && t.want), C.text, t ? 'Nm' : null], [tr('sw.x.type'), type(0x29) + ' / ' + type(0x19)]],
+        U.table(cv, [{ label: tr('sw.item'), x: 45, w: 780 }, { label: tr('svc.a.state'), x: 1164, align: 'right', size: 28 }], l,
+            (i, c) => (c === 0 ? tr('sw.x.' + this.rows[i])                : is[this.rows[i]] ? { t: tr('sw.current'), color: C.greenText } : i === 1 && s.key === 'ok' && !x.canOn ? { t: tr('svc.off'), color: C.amberText } : null), { hit, onRow: tap, off: (i) => s.key !== 'ok' || (i === 1 && !x.canOn) });
+        now(cv, [[tr('sw.x.mode'), tr('sw.x.m.' + m), m === 'awd' ? C.greenText : m === 'unknown' ? C.dim : C.amberText], [tr('sw.x.is'), nm(t && t.is), C.text, t ? 'Nm' : null], [tr('sw.x.want'), nm(t && t.want), C.text, t ? 'Nm' : null]],
             m === 'rwd' ? tr('sw.x.isOff') : tr('sw.x.by'), m === 'rwd');
-        const ready = s.key === 'ok' && (k === 'off' || x.canOn), late = x.path && x.path.type === '0F2850';
-        panel(cv, hit, tr('sw.x.' + k), s.key === 'ok' && !ready ? 'closed' : s.key, this._about(k), ['sw.x.s1', late ? 'sw.x.s2run' : 'sw.x.s2', 'sw.x.s3'].map((q) => tr(q)), ready ? { label: tr('sw.x.' + k), off: x.running || is[k], run: () => this.press(l.sel) } : null);
+        const ready = s.key === 'ok' && (k === 'off' || x.canOn);
+        panel(cv, hit, tr('sw.x.' + k), s.key === 'ok' && !ready ? 'closed' : s.key, this._about(k), k === 'off' ? [tr('sw.x.s3')] : [], ready ? { label: tr('sw.x.' + k), off: x.running || is[k], run: () => this.press(l.sel) } : null);
     }
 }
 module.exports = { FlapView, DriveView, WORD, SQUARE, colour };

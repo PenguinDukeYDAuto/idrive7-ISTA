@@ -37,11 +37,11 @@ class Shell {
     _safe(fn) { try { const r = fn(); if (r && r.catch) r.catch((e) => this.app.log.error('page', e)); return r; } catch (e) { this.app.log.error('page', e); return undefined; } }
     /** the sub tab beside this one, then the main tab beside it */
     side(d) {
-        const subs = this.page.subs(), i = subs.findIndex((s) => s.id === this.sub);
+        const all = this.page.subs(), here = all.find((s) => s.id === this.sub), subs = all.filter((s) => !s.under), i = subs.findIndex((s) => s.id === (here && here.under ? here.under : this.sub));
         if (subs[i + d]) { this.open(this.page.id, subs[i + d].id); return; }
         const t = this.tabs, k = t.findIndex((p) => p.id === (this.page.tabId || this.page.id)), n = t[k + d];
         if (!n) return;
-        const s = n.page.subs();
+        const s = n.page.subs().filter((q) => !q.under);
         this.open(n.id, s.length ? s[d > 0 ? 0 : s.length - 1].id : null);
     }
     toast(text, bad) { this.note = { text, bad, until: Date.now() + 5000 }; }
@@ -155,10 +155,12 @@ class Shell {
             hit(x, T.y, w, T.h, () => { this.focus = 'body'; this.open(p.id); });
         });
     }
-    _subs(cv, subs, hit) {
+    /** (one with under is a page inside another: no tab of its own, that one's is lit) */
+    _subs(cv, all, hit) {
+        const here = all.find((s) => s.id === this.sub), lit = here && here.under ? here.under : this.sub, subs = all.filter((s) => !s.under);
         const S = L.sub, many = subs.length > 5, pitch = many ? Math.min(240, Math.floor((L.W - 24) / subs.length)) : S.pitch, w = many ? pitch - 4 : S.w;
         subs.forEach((s, i) => {
-            const x = S.x + i * pitch, sel = s.id === this.sub;
+            const x = S.x + i * pitch, sel = s.id === lit;
             U.slant(cv, x, S.y, w, S.h, sel ? C.teal : C.hint);
             const size = many ? 26 : 30;
             U.text(cv, U.cut(cv, s.label, size, w - 50, { bold: true }), x + (many ? 18 : 27), S.y + 33, size, sel ? C.white : C.text, { bold: true });
